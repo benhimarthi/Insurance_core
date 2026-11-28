@@ -57,6 +57,7 @@ The conversation module asks for `underwriting` (the rules engine), `documents` 
 | `payment` | **done** | payment links per insurer (demo checkout for demo insurers), signed provider webhooks, exact amount, idempotent; asks the policy module to issue. Functions `paymentWebhook`, `demoPay` (secret: `PAYMENT_WEBHOOK_SECRET`) |
 | `policy` | **done** | who may be issued, policy draft from verified data, numbering (registry), PDF, storage. No function of its own: used by payment |
 | `whatsapp` | **done** | each insurer's WhatsApp number (WaSender or Meta Cloud API behind one port, keys encrypted and write-only), the webhook, delivery (order, retries, Meta's 24 h window with held messages and a template), settings callable. Functions `whatsappWebhook`, `whatsappDelivery`, `whatsapp` (secret: `WHATSAPP_SECRETS_KEY`; the webhook also the conversation's) |
+| `alerts` | **done** | e-mails when something needs people: an insurer's WhatsApp number down (its admins + platform, daily reminder, "back"), undeliverable WhatsApp messages, error spikes (a counting logger). Resend behind a Mailer port. Functions `alertsCheck` (every 10 min), `alerts` (secret: `RESEND_API_KEY`) |
 | `verification` | **done** | the public page behind each policy's QR code: HMAC links checked before any read, initials only. Function `verify` (secret: `VERIFY_SECRET`); the issuing functions print the QR code |
 
 Every feature is now a module. `src/server/app.js` wires them all together for the tests; `index.js` wires
@@ -209,6 +210,28 @@ src/modules/whatsapp/
 ```
 The conversation module stays channel-independent: WhatsApp messages reach it as `inbound` with
 attachments it downloads lazily (`download()`), and the WhatsApp module sends the replies itself.
+
+## The alerts module
+
+```
+src/modules/alerts/
+  index.js                          createAlertsModule({ store, errors, mailer, signals, recipients, tenants, guard? }), withErrorCounting
+  domain/
+    rules.js                        what is an incident (number down after 10 min, 30 errors/hour), open / remind (24 h) / resolve
+    messages.js                     the e-mails (French), text + HTML
+  application/
+    ports.js                        Mailer, AlertStore, ErrorCounter, Signals, Recipients, PlatformGuard
+    useCases/runChecks.js           one pass: lasting incidents (open, remind, resolve) and events (undeliverable messages)
+    useCases/settings.js            the platform's recipients, test e-mail (platform staff only)
+  infrastructure/
+    resendMailer.js                 Resend: POST /emails with an Idempotency-Key
+    firestoreAlertStore.js          alerts/{key}, platformSettings/alerts, alertCounters (sharded, TTL)
+  interface/
+    alertsController.js             the `alerts` callable
+```
+The other modules know nothing about alerts: `index.js` wires their facts in as `signals` (the WhatsApp
+module's `listConnections`, the outbox entries marked `alertPending` when they fail) and gives every
+module the counting logger.
 
 ## The verification module
 

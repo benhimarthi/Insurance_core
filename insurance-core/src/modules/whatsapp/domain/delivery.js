@@ -36,7 +36,7 @@ function failurePatch(entry, err, now) {
   const lastError = String((err && err.message) || err).slice(0, 200);
   const waitMs = err && err.retryAfterSeconds ? Math.max(1000, err.retryAfterSeconds * 1000) : backoffMs(attempts);
   return attempts >= MAX_ATTEMPTS
-    ? { status: 'failed', attempts, lastError }
+    ? { status: 'failed', attempts, lastError, failedAt: now.toISOString(), alertPending: true } // the alerts module e-mails the platform team
     : { attempts, nextAttemptAt: new Date(now.getTime() + waitMs).toISOString(), lastError };
 }
 

@@ -12,15 +12,15 @@ import { WhatsAppAlert } from './WhatsAppAdminCard.jsx';
  * Login gate, header (insurer switcher, pages, sign-out) and the pages. The platform page sits
  * outside the insurer gate: the platform team must be able to create the very first insurer.
  */
-export function AppShell({ lang, renderQr, tenantsApi, casesApi, whatsappApi = null }) {
+export function AppShell({ lang, renderQr, tenantsApi, casesApi, whatsappApi = null, alertsApi = null }) {
   return (
     <RequireAuth lang={lang} renderQr={renderQr}>
-      <Pages lang={lang} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} />
+      <Pages lang={lang} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} alertsApi={alertsApi} />
     </RequireAuth>
   );
 }
 
-function Pages({ lang, tenantsApi, casesApi, whatsappApi }) {
+function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi }) {
   const x = texts(lang).nav;
   const auth = useAuth();
   const { can, select } = useTenants();
@@ -48,7 +48,7 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi }) {
       </header>
       <WhatsAppAlert api={whatsappApi} lang={lang} refreshKey={current} onOpen={() => setPage('settings')} />
       {current === 'platform'
-        ? <PlatformPage api={tenantsApi} lang={lang} onCreated={(id) => { try { select(id); } catch { /* not in the list yet */ } setPage('settings'); }} />
+        ? <PlatformPage api={tenantsApi} alertsApi={alertsApi} lang={lang} onCreated={(id) => { try { select(id); } catch { /* not in the list yet */ } setPage('settings'); }} />
         : (
           <TenantGate lang={lang}>
             {current === 'settings' ? <SettingsPage api={tenantsApi} whatsappApi={whatsappApi} lang={lang} />

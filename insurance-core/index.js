@@ -38,6 +38,7 @@ const { createPaymentModule, createDemoGateway, demoCheckoutForDemoInsurers } = 
 const { createPolicyModule, createFirestorePolicyRegistry, isApprovedForIssuance } = require('./src/modules/policy');
 const { createVerificationModule, createVerifier } = require('./src/modules/verification');
 const { createWhatsAppModule, createProviders, createCipher, createFirestoreSettingsStore } = require('./src/modules/whatsapp');
+const { createAlertsModule, createResendMailer, createFirestoreAlertStore, createFirestoreErrorCounter, withErrorCounting } = require('./src/modules/alerts');
 const { announceDecision, policyResentMessage, PAY } = require('./src/modules/conversation');
 const { createRepository } = require('./src/server/repository');
 const { createGemini } = require('./src/adapters/gemini');
@@ -54,7 +55,8 @@ const REQUIRE_MFA = defineString('REQUIRE_MFA', { default: 'true' }); // needs I
  * .env.<project>): `auth`, `tenants`, `conversation` (web chat), `underwriting` (review queue, decisions),
  * `payment` (provider webhook, demo checkout; issues policies through the policy module),
  * `verification` (the public page behind each policy's QR code), `whatsapp` (the WhatsApp channel of
- * every insurer: webhook, delivery job, settings callable), or `all` (the default).
+ * every insurer: webhook, delivery job, settings callable), `alerts` (e-mails when a number is down,
+ * messages are undeliverable or errors spike), or `all` (the default).
  * See src/server/enabledModules.js for why it also reads the .env file itself.
  * The Firebase CLI checks every secret index.js declares, even with `--only functions:<name>`, so a
  * module whose secrets do not exist yet must not be defined at all.
@@ -70,6 +72,7 @@ const SECRETS_OF = {
   verification: ['VERIFY_SECRET'],
   // the webhook runs the conversation (Gemini, phone pepper); the key decrypts each insurer's provider keys
   whatsapp: ['WHATSAPP_SECRETS_KEY', 'GEMINI_API_KEY', 'PHONE_PEPPER'],
+  alerts: ['RESEND_API_KEY'], // Resend (resend.com): the e-mails
 };
 const SECRET = {};
 for (const [mod, names] of Object.entries(SECRETS_OF)) {
@@ -98,6 +101,9 @@ const DEMO_PAY_BASE_URL = PAYMENTS_PARAMS ? defineString('DEMO_PAY_BASE_URL', { 
 const VERIFY_BASE_URL = ['verification', 'payment'].some(moduleEnabled) ? defineString('VERIFY_BASE_URL', { default: '' }) : null;
 // Meta retires Graph API versions: the Cloud API adapter uses this one.
 const WHATSAPP_GRAPH_VERSION = moduleEnabled('whatsapp') ? defineString('WHATSAPP_GRAPH_VERSION', { default: 'v21.0' }) : null;
+// Alerts: the sender (a domain verified in Resend) and the staff app link in the e-mails.
+const ALERTS_FROM = moduleEnabled('alerts') ? defineString('ALERTS_FROM', { default: '' }) : null;
+const STAFF_APP_URL = moduleEnabled('alerts') ? defineString('STAFF_APP_URL', { default: '' }) : null;
 
 /** The functions that issue policies print the QR code: they need VERIFY_SECRET when verification is on. */
 const issuingSecrets = () => [...secretsOf('payment'), ...(moduleEnabled('verification') ? secretsOf('verification') : [])];
@@ -117,11 +123,17 @@ const firebaseApp = () => (getApps().some((a) => a.name === DEFAULT_APP) ? getAd
 // Named database pattern: always pass the database id explicitly.
 const firestore = () => getFirestore(firebaseApp(), FIRESTORE_DATABASE_ID.value());
 
+// Every module logs through `log`. With alerts on, each error is also counted (alertCounters) for the
+// "error spike" e-mail; the counter is built on first use, and counting never breaks the caller.
+let errorCounterInstance;
+const errorCounter = { record: () => { try { if (!errorCounterInstance) errorCounterInstance = createFirestoreErrorCounter({ db: firestore() }); errorCounterInstance.record(); } catch { /* never */ } } };
+const log = moduleEnabled('alerts') ? withErrorCounting(console, errorCounter) : console;
+
 // Auth module: needs only Firestore and Firebase Auth (no secrets), so `members` deploys on its own.
 let authModule;
 function getAuthModule() {
   if (!authModule) {
-    authModule = createAuthModule({ db: firestore(), authAdmin: getAuth(firebaseApp()), requireMfa: REQUIRE_MFA.value() !== 'false' });
+    authModule = createAuthModule({ db: firestore(), authAdmin: getAuth(firebaseApp()), requireMfa: REQUIRE_MFA.value() !== 'false', logger: log });
   }
   return authModule;
 }
@@ -132,6 +144,7 @@ function getTenantsModule() {
   if (!tenantsModule) {
     const auth = getAuthModule();
     tenantsModule = createTenantsModule({
+      logger: log,
       db: firestore(),
       authorize: ({ caller, ...rest }) => auth.authorize({ auth: caller, ...rest }),
       configTemplate: require('./config/tenants/demo-insurer/motor.json'), // starting rules of a new insurer
@@ -154,6 +167,7 @@ function getPaymentModule() {
       verifier: moduleEnabled('verification') ? { url: (p) => verifier().url(p) } : null, // the QR code on the PDF
     });
     paymentModule = createPaymentModule({
+      logger: log,
       store: createRepository(db),
       tenants,
       gateways: demoCheckoutForDemoInsurers({ tenants, demoGateway }),
@@ -175,10 +189,12 @@ function getConversationModule() {
     const db = firestore();
     const gemini = createGemini({ apiKey: SECRET.GEMINI_API_KEY.value(), model: GEMINI_MODEL.value() });
     conversationModule = createConversationModule({
+      logger: log,
       extractor: createLlmExtractor({ callModel: gemini.callText }),
       assistant: createLlmAssistant({ callModel: gemini.callText }), // answers questions, redirects off-topic messages
       underwriting: { evaluate: evaluateCase }, // the rules engine
       documents: createDocumentsModule({
+        logger: log,
         reader: createVisionDocumentReader({ callModel: gemini.callVision }),
         demoReader: createDemoDocumentReader(), // the chat page's sample documents; demo insurers only (the conversation drops demoFixture otherwise)
       }),
@@ -205,6 +221,7 @@ function getUnderwritingModule() {
     const auth = getAuthModule();
     const db = firestore();
     underwritingModule = createUnderwritingModule({
+      logger: log,
       authorize: ({ caller, ...rest }) => auth.authorize({ auth: caller, ...rest }),
       store: createRepository(db),
       tenants: { load: createTenantLoader({ db, localDir: null }) },
@@ -252,6 +269,7 @@ function getWhatsAppModule() {
     const db = firestore();
     const auth = getAuthModule();
     whatsappModule = createWhatsAppModule({
+      logger: log,
       settingsStore: createFirestoreSettingsStore({ db, cipher: createCipher(SECRET.WHATSAPP_SECRETS_KEY.value()) }),
       providers: createProviders({ graphVersion: WHATSAPP_GRAPH_VERSION.value() }),
       outbox: createRepository(db).whatsappOutbox(),
@@ -266,8 +284,37 @@ function getWhatsAppModule() {
 }
 /** Sends right away; anything that fails stays in the outbox for the delivery job. */
 async function deliverWhatsApp(entries) {
-  try { await getWhatsAppModule().deliver(entries); } catch (err) { console.error(`whatsapp delivery failed: ${err.message}`); }
+  try { await getWhatsAppModule().deliver(entries); } catch (err) { log.error(`whatsapp delivery failed: ${err.message}`); }
 }
+// Alerts module: the scheduled checks and the platform team's settings. Only RESEND_API_KEY.
+let alertsModule;
+function getAlertsModule() {
+  if (!alertsModule) {
+    const db = firestore();
+    const auth = getAuthModule();
+    const repo = createRepository(db);
+    let mailer = null;
+    try { mailer = createResendMailer({ apiKey: SECRET.RESEND_API_KEY.value(), from: ALERTS_FROM.value() }); } catch (err) { log.error(`alerts: no e-mails (${err.message})`); }
+    alertsModule = createAlertsModule({
+      store: createFirestoreAlertStore({ db }),
+      errors: createFirestoreErrorCounter({ db }),
+      mailer,
+      tenants: { load: createTenantLoader({ db, localDir: null }) },
+      signals: {
+        whatsappConnections: async () => (moduleEnabled('whatsapp') ? getWhatsAppModule().listConnections() : []),
+        failedMessages: () => repo.listAlertPendingOutbox(),
+        ackFailedMessages: (ids) => repo.ackOutboxAlerts(ids),
+      },
+      recipients: { tenantAdmins: (t) => auth.tenantAdminEmails(t) },
+      guard: ({ caller }) => auth.authorizePlatform({ auth: caller }),
+      from: ALERTS_FROM.value() || null,
+      appUrl: STAFF_APP_URL.value() || null,
+      logger: console, // the checks' own errors are not counted (no feedback loop)
+    });
+  }
+  return alertsModule;
+}
+
 /** The webhook URL to give each provider: the function's own URL (no Hosting rewrite needed). */
 function whatsappWebhookBaseUrl() {
   let project = process.env.GCLOUD_PROJECT;
@@ -288,7 +335,7 @@ function respond(handler) {
       else if (out.text !== undefined) res.status(out.status).type('text/plain').send(out.text);
       else res.status(out.status).json(out.body);
     } catch (err) {
-      console.error(err);
+      log.error(err);
       res.status(500).json({ error: 'internal_error' });
     }
   };
@@ -305,7 +352,7 @@ function callable(handler, { secrets = [] } = {}) {
       return await handler(request);
     } catch (err) {
       if (err instanceof AppError) throw new HttpsError(err.code, err.message, err.details);
-      console.error(err);
+      log.error(err);
       throw new HttpsError('internal', 'Internal error.');
     }
   });
@@ -335,7 +382,7 @@ if (moduleEnabled('conversation')) {
   // Data retention, every night: old customer documents and abandoned conversations. No secret needed.
   exports.conversationCleanup = onSchedule({ schedule: 'every day 03:17', timeZone: 'Africa/Casablanca', timeoutSeconds: 540 }, async () => {
     const db = firestore();
-    await createConversationCleanup({ store: createRepository(db), uploads: createFirebaseStorage(bucket()) })();
+    await createConversationCleanup({ store: createRepository(db), uploads: createFirebaseStorage(bucket()), logger: log })();
   });
 }
 
@@ -384,4 +431,13 @@ if (moduleEnabled('whatsapp')) {
     await getWhatsAppModule().retryDue(50);
   });
   exports.whatsapp = callable((request) => getWhatsAppModule().handle({ auth: authOf(request), data: request.data }), { secrets: [SECRET.WHATSAPP_SECRETS_KEY] });
+}
+
+// ---------- alerts module: needs RESEND_API_KEY (and WHATSAPP_SECRETS_KEY to read connection states) ----------
+// alertsCheck: every 10 minutes. alerts callable (platform team): { action: 'get' | 'setRecipients' | 'sendTest', ... }
+if (moduleEnabled('alerts')) {
+  exports.alertsCheck = onSchedule({ schedule: 'every 10 minutes', secrets: [...secretsOf('alerts'), ...whatsappKey()], timeoutSeconds: 120 }, async () => {
+    console.log(JSON.stringify({ alerts: await getAlertsModule().runChecks() }));
+  });
+  exports.alerts = callable((request) => getAlertsModule().handle({ auth: authOf(request), data: request.data }), { secrets: secretsOf('alerts') });
 }

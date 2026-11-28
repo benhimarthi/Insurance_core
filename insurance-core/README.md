@@ -175,7 +175,9 @@ insurer in `gatewaySelection.js`, with its webhook pointed at the `paymentWebhoo
 7. People and roles (see "Authentication and roles" below): make yourself platform admin with
    `node scripts/grant-platform-role.js <uid> platform_admin`, create the insurer's first admin with
    `node scripts/add-member.js demo-insurer <uid> tenant_admin <email>`, then invite everyone else from the dashboard.
-8. Firestore TTL: enable it on the `expireAt` field for collections `outbox`, `dedupe` and `rateLimits`.
+8. Firestore TTL: the policies are in `firestore.indexes.json` (deployed with `--only firestore`): `expireAt` on
+   `outbox` (7 days), `dedupe` (30 days), `rateLimits` (1 day), `demoPayments` and `demoPaymentKeys` (90 days),
+   `alertCounters` (3 days). Firestore deletes expired documents within about a day.
 9. Cloud Storage: the runtime service account needs "Service Account Token Creator" to sign URLs.
 
 ## Before real customer data
@@ -224,6 +226,22 @@ How it behaves:
 - Meta allows free-form messages only within 24 h of the customer's last message. After that, messages are `held`,
   the approved template invites the customer to reply (once), and the held messages go out first when they do.
   WaSender has no such window.
+
+## Alerts (alerts module)
+E-mails, sent with **Resend** (resend.com), checked every 10 minutes by `alertsCheck`:
+- an insurer's **WhatsApp number disconnected** for 10 minutes: to its active administrators and the platform team,
+  again every 24 hours while it lasts, and once more when it is back;
+- **WhatsApp messages undeliverable** after every retry: to the platform team, one e-mail per insurer;
+- an **error spike** (30 errors or more logged in the last hour): to the platform team, then "back to normal".
+
+Setup:
+1. In Resend: verify your sending domain (DNS records) and create an API key. Until the domain is verified,
+   `onboarding@resend.dev` only delivers to the e-mail of the Resend account itself.
+2. In Cloud Shell: `firebase functions:secrets:set RESEND_API_KEY --project my-super-manager-app` (paste the key).
+3. In `.env.<project>`: `ALERTS_FROM="Insurance Core <alertes@your-domain>"` and `STAFF_APP_URL=https://<project>.web.app`,
+   then add `alerts` to `ENABLED_MODULES` and deploy (`alertsCheck`, and the `alerts` callable).
+4. Staff app → *Plateforme* → *Alertes par e-mail*: the platform team's addresses (with a reason), *Envoyer un e-mail test*.
+The insurers' administrators are e-mailed at the address of their account; nothing to set up for them.
 
 ## QR verification (verification module)
 Each policy PDF carries a QR code (top right) and the printed link `https://<project>.web.app/v/{tenantId}/{policyNumber}/{code}`

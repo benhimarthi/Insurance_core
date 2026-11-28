@@ -7,6 +7,7 @@ const { createPaymentModule } = require('../modules/payment');
 const { createDocumentsModule } = require('../modules/documents');
 const { createWhatsAppModule, createProviders } = require('../modules/whatsapp');
 const { createVerificationModule } = require('../modules/verification');
+const { createAlertsModule, createMemoryAlertStore, createMemoryErrorCounter } = require('../modules/alerts');
 
 /**
  * Every module wired together, in memory or over the given stores: what the tests (and local demos)
@@ -27,6 +28,7 @@ const { createVerificationModule } = require('../modules/verification');
 function buildApp({
   repo, loadTenant, whatsappSettings, whatsappProvider = null, waSenderAccount = null, extractor, assistant = null, documentReader, demoDocumentReader = null,
   paymentAdapter, policyAdmin, storage, paymentSecret, pepper, authService, demoPay = null, verifier = null,
+  alertStore = createMemoryAlertStore(), mailer = null, errorCounter = createMemoryErrorCounter(),
   now = () => new Date(), logger = console,
 }) {
   // WhatsApp: settings per insurer; whatsappProvider (tests) stands in for every real provider.
@@ -127,7 +129,21 @@ function buildApp({
 
   const retryOutbox = () => whatsapp.retryDue(50);
 
-  return { handleWhatsAppWebhook, handleWebChat, handlePaymentWebhook, handleUnderwriterDecision, handleUnderwriting: underwriting.handle, handleMembers: (args) => authService.handle(args), handleDemoPay, handleVerify, retryOutbox, handleWhatsApp: whatsapp.handle };
+  // ---------- Alerts ----------
+
+  const alerts = createAlertsModule({
+    store: alertStore, errors: errorCounter, mailer, tenants: { load: loadTenant },
+    signals: {
+      whatsappConnections: () => whatsapp.listConnections(),
+      failedMessages: () => repo.listAlertPendingOutbox(),
+      ackFailedMessages: (ids) => repo.ackOutboxAlerts(ids),
+    },
+    recipients: { tenantAdmins: (t) => authService.tenantAdminEmails(t) },
+    guard: ({ caller }) => authService.authorizePlatform({ auth: caller }),
+    from: 'Insurance Core <alertes@example.test>', appUrl: 'https://example.test', now, logger,
+  });
+
+  return { handleWhatsAppWebhook, handleWebChat, handlePaymentWebhook, handleUnderwriterDecision, handleUnderwriting: underwriting.handle, handleMembers: (args) => authService.handle(args), handleDemoPay, handleVerify, retryOutbox, handleWhatsApp: whatsapp.handle, handleAlerts: alerts.handle, runAlertChecks: alerts.runChecks };
 }
 
 module.exports = { buildApp };

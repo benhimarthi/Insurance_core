@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { useTenants } from 'insurance-dashboard-auth/react';
 import { texts } from './texts.js';
 import { messageOf } from './tenantsApi.js';
+import { AlertsCard } from './AlertsCard.jsx';
 
 /** Platform team: create an insurer with starting rules (a template to adapt afterwards). */
-export function PlatformPage({ api, lang, onCreated }) {
+export function PlatformPage({ api, alertsApi = null, lang, onCreated }) {
   const x = texts(lang).platform;
   const common = texts(lang).common;
   const { refresh } = useTenants();
@@ -28,6 +29,7 @@ export function PlatformPage({ api, lang, onCreated }) {
   };
 
   return (
+    <>
     <main className="card">
       <h1>{x.title}</h1>
       <p className="muted">{x.help}</p>
@@ -46,5 +48,7 @@ export function PlatformPage({ api, lang, onCreated }) {
         </div>
       )}
     </main>
+    {alertsApi && <AlertsCard api={alertsApi} lang={lang} />}
+    </>
   );
 }

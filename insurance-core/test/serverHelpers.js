@@ -21,7 +21,7 @@ const PHONE = '+212600000001';
 const FRENCH_ANSWERS = ['Bonjour, je veux une assurance auto', '38 ans', '15', 'aucun', 'non', '1', '120 000 dh', '4', 'personnel', 'Rabat', 'tous risques'];
 const img = (demoFixture) => ({ mimeType: 'image/jpeg', filename: `${demoFixture}.jpg` });
 
-function makeEnv({ tenants, withVerifier = true } = {}) {
+function makeEnv({ tenants, withVerifier = true, alerts = {} } = {}) {
   const db = new FakeFirestore();
   const clock = { now: new Date('2026-11-21T10:00:00Z') };
   const now = () => new Date(clock.now);
@@ -59,7 +59,7 @@ function makeEnv({ tenants, withVerifier = true } = {}) {
   }
 
   const app = buildApp({
-    repo, whatsappSettings, whatsappProvider: channel, waSenderAccount, extractor, storage, policyAdmin, now, logger,
+    repo, whatsappSettings, whatsappProvider: channel, waSenderAccount, ...alerts, extractor, storage, policyAdmin, now, logger,
     loadTenant: async (id) => table[id] || null,
     documentReader: createDemoDocumentReader(),
     paymentAdapter: payments,

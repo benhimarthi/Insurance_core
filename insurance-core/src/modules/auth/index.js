@@ -24,6 +24,8 @@ const { createFirestoreTenantDirectory } = require('./infrastructure/firestoreTe
 const { createFirebaseSessionRevoker } = require('./infrastructure/firebaseSessionRevoker');
 const { createCryptoTokenService } = require('./infrastructure/cryptoTokenService');
 const { identityFromFirebase } = require('./interface/firebaseIdentity');
+const { requirePlatformRole } = require('./domain/accessPolicy');
+const { AppError } = require('../../shared/errors');
 const { createMembersController } = require('./interface/membersController');
 const { PERMISSIONS } = require('./domain/permissions');
 const { ROLES, TENANT_ROLES, can, isTenantRole, isPlatformRole } = require('./domain/roles');
@@ -65,6 +67,10 @@ function createAuthModule({
     api[name] = ({ auth, ...rest } = {}) => useCase({ identity: identityFromFirebase(auth), ...rest });
   }
   api.bootstrapMember = makeBootstrapMember({ store, clock }); // scripts only, never over HTTP
+  /** Platform-wide actions (no insurer): platform role, verified e-mail, MFA. Returns the identity. */
+  api.authorizePlatform = async ({ auth }) => { const identity = identityFromFirebase(auth); if (!identity) throw new AppError('unauthenticated', 'Sign in first.'); requirePlatformRole({ identity, requireMfa }); return identity; };
+  /** Server-side only (alerts): the active administrators' e-mail addresses of an insurer. */
+  api.tenantAdminEmails = async (tenantId) => (await store.listMembers(tenantId)).filter((m) => m.role === 'tenant_admin' && m.status === 'active' && m.email).map((m) => m.email);
   api.handle = createMembersController(api);
   return api;
 }
