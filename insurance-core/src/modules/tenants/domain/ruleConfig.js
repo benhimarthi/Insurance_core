@@ -17,7 +17,7 @@ const NUMBER_PREFIX_RE = /^[A-Z0-9]{1,12}$/; // part of policy numbers and count
 const ID_RE = /^[A-Z0-9_]{1,40}$/;
 const CURRENCY_RE = /^[A-Z]{3}$/;
 const COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
-const DOCUMENT_TYPES = Object.freeze(['national_id', 'vehicle_registration']); // keep in sync with src/documents/documents.js
+const DOCUMENT_TYPES = Object.freeze(['national_id', 'vehicle_registration']); // the documents module's DOCUMENT_TYPE_IDS (a test in test/documents.test.js checks they match)
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);

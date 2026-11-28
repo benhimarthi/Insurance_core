@@ -1,5 +1,6 @@
 'use strict';
 
+const { conversationPorts } = require('./helpers');
 /**
  * The conversation module on its own, wired as it is deployed for the web chat: no app.js, the
  * tenants module's loader, the rules engine and document checks through ports, no payment.
@@ -9,10 +10,8 @@ const assert = require('node:assert');
 const { FakeFirestore } = require('./fakeFirestore');
 const { createConversationModule, createConversationCleanup, createFirestoreRateLimiter, createMockExtractor } = require('../src/modules/conversation');
 const { createTenantLoader } = require('../src/modules/tenants');
-const { legacyConversationPorts } = require('../src/server/conversationPorts');
 const { createRepository } = require('../src/server/repository');
 const { createMemoryStorage } = require('../src/adapters/storage');
-const { createMockDocumentProcessor } = require('../src/adapters/documentProcessor');
 const config = require('../config/tenants/demo-insurer/motor.json');
 
 const NOW = new Date('2026-11-21T10:00:00Z');
@@ -31,7 +30,7 @@ function setup({ tenant = { name: 'Assurance Démo', status: 'active', demo: tru
     rateLimiter: limits ? createFirestoreRateLimiter(db, { now: () => clock.now }) : null,
     ...(appCheck ? { appCheck } : {}),
     extractor: createMockExtractor(),
-    ...legacyConversationPorts({ documentProcessor: createMockDocumentProcessor() }), // no paymentAdapter: no payment
+    ...conversationPorts(), // no paymentAdapter: no payment
     store: createRepository(db, { now: () => clock.now }),
     uploads: storage,
     tenants: { load: createTenantLoader({ db, localDir: null }) },

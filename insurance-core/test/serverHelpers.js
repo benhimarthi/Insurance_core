@@ -7,7 +7,7 @@ const { createRepository } = require('../src/server/repository');
 const { createMemoryChannel } = require('../src/channels/whatsapp');
 const { createMemoryStorage } = require('../src/adapters/storage');
 const { createMockExtractor } = require('../src/modules/conversation');
-const { createMockDocumentProcessor } = require('../src/adapters/documentProcessor');
+const { createDemoDocumentReader } = require('../src/modules/documents');
 const { createDemoGateway } = require('../src/modules/payment');
 const { createFirestorePolicyRegistry } = require('../src/modules/policy');
 const { createVerifier } = require('../src/modules/verification');
@@ -55,7 +55,7 @@ function makeEnv({ tenants, withVerifier = true } = {}) {
   const app = buildApp({
     repo, channel, extractor, storage, policyAdmin, now, logger,
     loadTenant: async (id) => table[id] || null,
-    documentProcessor: createMockDocumentProcessor(),
+    documentReader: createDemoDocumentReader(),
     paymentAdapter: payments,
     paymentSecret: () => PAY_SECRET,
     pepper: 'test-pepper',

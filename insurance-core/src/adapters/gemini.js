@@ -3,7 +3,7 @@
 /**
  * Gemini over REST (no SDK). Plugs into the existing adapters:
  *   createLlmExtractor({ callModel: gemini.callText })
- *   createLlmDocumentProcessor({ callModel: gemini.callVision })
+ *   createVisionDocumentReader({ callModel: gemini.callVision })   (documents module)
  * The model name is configurable because model names change: set GEMINI_MODEL.
  */
 function createGemini({ apiKey, model = 'gemini-2.5-flash', fetchImpl = fetch, baseUrl = 'https://generativelanguage.googleapis.com/v1beta' }) {

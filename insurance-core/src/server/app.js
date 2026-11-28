@@ -1,10 +1,10 @@
 'use strict';
 
 const { createConversationModule, announceDecision, policyResentMessage, PAY } = require('../modules/conversation');
-const { createUnderwritingModule } = require('../modules/underwriting');
+const { createUnderwritingModule, evaluateCase } = require('../modules/underwriting');
 const { createPolicyModule, isApprovedForIssuance } = require('../modules/policy');
 const { createPaymentModule } = require('../modules/payment');
-const { legacyConversationPorts } = require('./conversationPorts');
+const { createDocumentsModule } = require('../modules/documents');
 const { deliverOutbox } = require('./outbox');
 const { createVerificationModule } = require('../modules/verification');
 
@@ -20,10 +20,11 @@ const { createVerificationModule } = require('../modules/verification');
  *
  * The modules do the work; this file wires them for the deployment that runs everything (WhatsApp
  * included) and for the tests. paymentAdapter: the provider used for every insurer here.
+ * documentReader reads every document; demoDocumentReader (optional) takes the demo scenarios.
  */
 
 function buildApp({
-  repo, loadTenant, channel, extractor, assistant = null, documentProcessor, paymentAdapter, policyAdmin, storage,
+  repo, loadTenant, channel, extractor, assistant = null, documentReader, demoDocumentReader = null, paymentAdapter, policyAdmin, storage,
   paymentSecret, pepper, authService, demoPay = null, verifier = null, now = () => new Date(), logger = console,
 }) {
   async function deliver(outbox) {
@@ -53,7 +54,9 @@ function buildApp({
   const conversation = createConversationModule({
     extractor,
     assistant,
-    ...legacyConversationPorts({ documentProcessor, payments: payment }),
+    underwriting: { evaluate: evaluateCase },
+    documents: createDocumentsModule({ reader: documentReader, demoReader: demoDocumentReader, logger }),
+    payments: payment,
     store: repo,
     uploads: storage,
     tenants: { load: loadTenant },

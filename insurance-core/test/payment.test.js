@@ -1,5 +1,6 @@
 'use strict';
 
+const { conversationPorts } = require('./helpers');
 /**
  * The whole customer journey as deployed, without app.js: web chat (conversation module) -> quote ->
  * "oui" -> payment link (payment module, demo checkout for demo insurers) -> the customer pays on the
@@ -12,10 +13,8 @@ const { createConversationModule, createMockExtractor, PAY, announceDecision } =
 const { createPaymentModule, createDemoGateway, demoCheckoutForDemoInsurers, signPayload } = require('../src/modules/payment');
 const { createPolicyModule, createFirestorePolicyRegistry, isApprovedForIssuance } = require('../src/modules/policy');
 const { createTenantLoader } = require('../src/modules/tenants');
-const { legacyConversationPorts } = require('../src/server/conversationPorts');
 const { createRepository } = require('../src/server/repository');
 const { createMemoryStorage } = require('../src/adapters/storage');
-const { createMockDocumentProcessor } = require('../src/adapters/documentProcessor');
 const config = require('../config/tenants/demo-insurer/motor.json');
 
 const NOW = new Date('2026-11-21T10:00:00Z');
@@ -46,7 +45,7 @@ function deploy({ demo = true } = {}) {
   });
   const conversation = createConversationModule({
     extractor: createMockExtractor(),
-    ...legacyConversationPorts({ documentProcessor: createMockDocumentProcessor(), payments: payment }),
+    ...conversationPorts({ payments: payment }),
     store, uploads: storage, tenants, pepper: 'p', now, logger: { error() {} },
   });
   const say = async (body) => (await conversation.handleWebChat({ tenantId: 'acme-insure', headers: demo ? {} : { 'x-webchat-key': 'k-123' }, body: { sessionId: 'sess-journey1', ...body } })).body.messages;

@@ -40,10 +40,10 @@ with side effects goes behind a port. Code outside a module imports it only thro
 `stripUndefined` for Firestore, and `cases.js`, the case record every module shares (statuses, audit
 events, the human-decision rule, the final premium). Keep it small.
 
-## Ports between modules, before the other modules exist
+## Ports between modules
 The conversation module asks for `underwriting` (the rules engine), `documents` (document checks) and
-`payments` through ports. Until those are modules, `src/server/conversationPorts.js` plugs the existing
-code in; each future module will provide its port from its own `index.js`, and only the wiring changes.
+`payments` through ports. Each is provided by its module's `index.js` (`evaluateCase`,
+`createDocumentsModule`, the payment module) and wired in `index.js` and `src/server/app.js`.
 
 ## Modules
 
@@ -53,7 +53,7 @@ code in; each future module will provide its port from its own `index.js`, and o
 | `tenants` | **done** | insurers (create, rename, demo flag, suspend, web chat key), rules JSON validated, versioned and restorable, tenant loader. Function `tenants`, no secrets |
 | `conversation` | **done** (web chat) | the chat flow, questions, NLU, messages, AI extractor, receiving messages from any channel, web chat. Function `webchat` (secrets: `GEMINI_API_KEY`, `PHONE_PEPPER`). WhatsApp still in `src/server/app.js`, on top of the module |
 | `underwriting` | **done** | rules engine, review queue, case view, document links, decisions within the premium limit, messages to the customer. Function `underwriting`, no secrets |
-| `documents` | planned | ID and registration checks (`src/documents`, document processor adapters) |
+| `documents` | **done** | which documents an insurer asks for and their names, reading a photo through a `DocumentReader` port (Gemini vision; demo fixtures, demo insurers only), acceptance (type, legibility, dates, expiry), cross-checks with the answers (flags for review). No function of its own: used by the conversation |
 | `payment` | **done** | payment links per insurer (demo checkout for demo insurers), signed provider webhooks, exact amount, idempotent; asks the policy module to issue. Functions `paymentWebhook`, `demoPay` (secret: `PAYMENT_WEBHOOK_SECRET`) |
 | `policy` | **done** | who may be issued, policy draft from verified data, numbering (registry), PDF, storage. No function of its own: used by payment |
 | `verification` | **done** | the public page behind each policy's QR code: HMAC links checked before any read, initials only. Function `verify` (secret: `VERIFY_SECRET`); the issuing functions print the QR code |
@@ -137,6 +137,26 @@ src/modules/underwriting/
   interface/
     underwritingController.js       the `underwriting` callable
 ```
+
+## The documents module
+
+```
+src/modules/documents/
+  index.js                          createDocumentsModule({ reader, demoReader? }): the conversation's `documents` port
+  domain/
+    documentTypes.js                the readable documents, their fields and names (fr / en / darija); required / missing per insurer
+    acceptance.js                   one reading accepted or not: WRONG_TYPE, ILLEGIBLE, EXPIRED (customer-fixable)
+    crossCheck.js                   documents vs answers and vs each other: AGE_, VEHICLE_AGE_, OWNER_MISMATCH flags
+    names.js, dates.js              order-insensitive name similarity; YYYY-MM-DD dates, full years
+  application/
+    ports.js                        DocumentReader: read({ attachment, expectedTypes, language })
+    useCases/readDocument.js        picks the reader (demo scenarios to the demo reader), never fails: an error = unreadable
+  infrastructure/
+    visionReader.js                 multimodal model (Gemini callVision), asked only for the fields above
+    demoReader.js                   demo fixtures (demo_id_ok, demo_registration_other_owner, ...)
+```
+Files are received, stored and deleted (90-day retention) by the conversation module; underwriters
+open them through the underwriting module's documentLink. This module only reads and checks.
 
 ## The payment and policy modules
 
