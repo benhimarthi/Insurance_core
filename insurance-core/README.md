@@ -206,6 +206,11 @@ official **Meta WhatsApp Cloud API**. The platform team connects it in the staff
    - **Meta:** WhatsApp → Configuration: callback URL, the verify token, subscribe to `messages`. Use a permanent
      (system user) access token, and get a re-engagement template approved (e.g. `reprise_conversation`).
 4. *Envoyer un message test* checks the connection end to end.
+5. **Reconnecting is the insurer's job, not yours:** the insurer's administrator (`tenant_admin`, permission
+   `channel:manage`) sees the connection in *Assureur et règles* → *WhatsApp*, and a banner on every page when the
+   number dropped out (phone logged out, session expired). *Reconnecter par QR code* shows a new code for the same
+   session; they scan it with the number's phone and the channel is back, audited under their name. Choosing the
+   provider, keys, the WaSender account token, changing the number or disconnecting stays with the platform team.
 
 How it behaves:
 - Keys are write-only: stored AES-256-GCM encrypted (bound to the insurer), shown only as `…1234`, every change
@@ -239,7 +244,7 @@ Firebase Auth proves who someone is; the auth module (`src/modules/auth`) decide
 
 | Role | Scope | Can |
 |---|---|---|
-| `tenant_admin` | one insurer | manage people, see cases, policies and settings. Cannot decide cases |
+| `tenant_admin` | one insurer | manage people, see cases, policies and settings, reconnect the WhatsApp number (QR code). Cannot decide cases |
 | `underwriter` | one insurer | decide referred cases up to the insurer's premium limit |
 | `underwriting_manager` | one insurer | underwriter + decisions above the limit + rules and tariff changes |
 | `auditor` | one insurer | read-only, including the audit trail |

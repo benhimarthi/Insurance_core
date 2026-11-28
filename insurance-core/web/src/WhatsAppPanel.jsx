@@ -173,6 +173,58 @@ const POLL_MS = 4000;
 const POLL_LIMIT_MS = 3 * 60 * 1000;
 
 /**
+ * The QR linking loop shared by the platform panel and the insurer admin's card: start() returns the
+ * first QR code, then poll() is called every few seconds until the phone is linked (or 3 minutes pass).
+ */
+export function useQrLink({ start, poll, onView, onDone, onFail, onError }) {
+  const [qr, setQr] = useState(null); // { code, status } while linking
+  const [busy, setBusy] = useState(false);
+  const timer = useRef(null);
+  const started = useRef(0);
+  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
+  useEffect(() => stop, []);
+
+  async function tick() {
+    try {
+      const r = await poll();
+      onView(r.view);
+      if (r.status === 'connected') { stop(); setQr(null); onDone(); return; }
+      if (Date.now() - started.current > POLL_LIMIT_MS) { stop(); setQr(null); onFail(); return; }
+      setQr((q) => ({ code: r.qrCode || (q && q.code), status: r.status }));
+      timer.current = setTimeout(tick, POLL_MS);
+    } catch (err) { stop(); setQr(null); onError(err); }
+  }
+
+  async function begin() {
+    setBusy(true);
+    try {
+      const r = await start();
+      onView(r.view);
+      if (r.status === 'connected') { onDone(); return; }
+      setQr({ code: r.qrCode, status: r.status });
+      started.current = Date.now();
+      stop(); timer.current = setTimeout(tick, POLL_MS);
+    } catch (err) { onError(err); } finally { setBusy(false); }
+  }
+  return { qr, busy, begin, cancel: () => { stop(); setQr(null); } };
+}
+
+/** The QR code and the steps to follow while linking. */
+export function QrBox({ qr, lang, onCancel }) {
+  const x = whatsappText(lang).qr;
+  return (
+    <div className="wa-qr" aria-live="polite">
+      {qr.code ? <QrCode value={qr.code} /> : null}
+      <div>
+        <p>{x.steps}</p>
+        <p className="muted small">{qr.status === 'connecting' ? x.connecting : x.waiting}</p>
+        <button type="button" onClick={onCancel}>{x.cancel}</button>
+      </div>
+    </div>
+  );
+}
+
+/**
  * WaSender: the platform's account token (once), then "Connecter par QR code": the server creates the
  * session with our webhook, the QR code is drawn here, and the panel polls until the phone is linked.
  */
@@ -181,47 +233,25 @@ function WaSenderLink({ api, tenantId, view, displayNumber, note, lang, onView, 
   const account = (view.linking && view.linking.wasender) || {};
   const [token, setToken] = useState('');
   const [editToken, setEditToken] = useState(!account.accountConfigured);
-  const [qr, setQr] = useState(null);       // { code, status } while linking
-  const [busy, setBusy] = useState(false);
-  const timer = useRef(null);
-  const started = useRef(0);
-  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
-  useEffect(() => stop, []);
+  const [saving, setSaving] = useState(false);
+  const link = useQrLink({
+    start: () => api.startLink(tenantId, { displayNumber, reason: note.trim() }),
+    poll: () => api.linkStatus(tenantId),
+    onView, onError, onDone: () => onOk(x.connected), onFail: () => onFail(x.timeout),
+  });
+  const busy = saving || link.busy;
   const ready = note.trim().length >= 5 && !busy;
   const connected = view.provider === 'wasender' && view.connection === 'connected' && view.enabled;
 
-  async function poll() {
-    try {
-      const r = await api.linkStatus(tenantId);
-      onView(r.view);
-      if (r.status === 'connected') { stop(); setQr(null); onOk(x.connected); return; }
-      if (Date.now() - started.current > POLL_LIMIT_MS) { stop(); setQr(null); onFail(x.timeout); return; }
-      setQr((q) => ({ code: r.qrCode || (q && q.code), status: r.status }));
-      timer.current = setTimeout(poll, POLL_MS);
-    } catch (err) { stop(); setQr(null); onError(err); }
-  }
-
-  async function start() {
-    setBusy(true);
-    try {
-      const r = await api.startLink(tenantId, { displayNumber, reason: note.trim() });
-      onView(r.view);
-      if (r.status === 'connected') { onOk(x.connected); return; }
-      setQr({ code: r.qrCode, status: r.status });
-      started.current = Date.now();
-      stop(); timer.current = setTimeout(poll, POLL_MS);
-    } catch (err) { onError(err); } finally { setBusy(false); }
-  }
-
   async function saveToken() {
-    setBusy(true);
-    try { onView(await api.saveAccountToken(tenantId, { token: token.trim(), reason: note.trim() })); setToken(''); setEditToken(false); onOk(x.accountSaved); } catch (err) { onError(err); } finally { setBusy(false); }
+    setSaving(true);
+    try { onView(await api.saveAccountToken(tenantId, { token: token.trim(), reason: note.trim() })); setToken(''); setEditToken(false); onOk(x.accountSaved); } catch (err) { onError(err); } finally { setSaving(false); }
   }
 
   async function unlink() {
     if (!window.confirm(x.unlinkConfirm)) return;
-    setBusy(true);
-    try { onView(await api.unlink(tenantId, { reason: note.trim() })); } catch (err) { onError(err); } finally { setBusy(false); }
+    setSaving(true);
+    try { onView(await api.unlink(tenantId, { reason: note.trim() })); } catch (err) { onError(err); } finally { setSaving(false); }
   }
 
   return (
@@ -235,25 +265,16 @@ function WaSenderLink({ api, tenantId, view, displayNumber, note, lang, onView, 
             <button type="button" onClick={saveToken} disabled={!ready || token.trim().length < 16}>{x.accountSave}</button>
           </div>
         )}
-      {account.accountConfigured && !qr && (
+      {account.accountConfigured && !link.qr && (
         <>
           {!connected && <p className="muted small">{x.needNumber}</p>}
           <div className="toolbar">
-            <button type="button" onClick={start} disabled={!ready || displayNumber.length < 8}>{view.linked ? x.again : x.start}</button>
+            <button type="button" onClick={link.begin} disabled={!ready || displayNumber.length < 8}>{view.linked ? x.again : x.start}</button>
             {view.linked && <button type="button" onClick={unlink} disabled={!ready}>{x.unlink}</button>}
           </div>
         </>
       )}
-      {qr && (
-        <div className="wa-qr" aria-live="polite">
-          {qr.code ? <QrCode value={qr.code} /> : null}
-          <div>
-            <p>{x.steps}</p>
-            <p className="muted small">{qr.status === 'connecting' ? x.connecting : x.waiting}</p>
-            <button type="button" onClick={() => { stop(); setQr(null); }}>{x.cancel}</button>
-          </div>
-        </div>
-      )}
+      {link.qr && <QrBox qr={link.qr} lang={lang} onCancel={link.cancel} />}
     </fieldset>
   );
 }

@@ -6,6 +6,7 @@ import { MembersPage } from './MembersPage.jsx';
 import { SettingsPage } from './SettingsPage.jsx';
 import { PlatformPage } from './PlatformPage.jsx';
 import { CasesPage } from './CasesPage.jsx';
+import { WhatsAppAlert } from './WhatsAppAdminCard.jsx';
 
 /**
  * Login gate, header (insurer switcher, pages, sign-out) and the pages. The platform page sits
@@ -45,6 +46,7 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi }) {
         </nav>
         <button type="button" onClick={() => auth.signOut()}>{dashText(lang).signOut}</button>
       </header>
+      <WhatsAppAlert api={whatsappApi} lang={lang} refreshKey={current} onOpen={() => setPage('settings')} />
       {current === 'platform'
         ? <PlatformPage api={tenantsApi} lang={lang} onCreated={(id) => { try { select(id); } catch { /* not in the list yet */ } setPage('settings'); }} />
         : (

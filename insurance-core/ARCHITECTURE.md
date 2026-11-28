@@ -196,7 +196,8 @@ src/modules/whatsapp/
     useCases/receive.js             webhook: authenticity, messages to the conversation, waiting messages first, then replies
     useCases/deliver.js             sends outbox entries: in order per case, held outside the window (one template)
     useCases/settings.js            get / configure / enable / test (platform team, tenants:manage, with a reason)
-    useCases/linking.js             WaSender by QR code: account token, create the session with our webhook, poll, unlink
+    useCases/linking.js             WaSender by QR code: account token, create the session with our webhook, poll, unlink;
+                                    status + reconnect for the insurer's admin (channel:manage)
   infrastructure/
     wasender.js, cloudApi.js        the two providers (same ProviderAdapter shape); memoryProvider.js for tests
     wasenderAccount.js              WaSender's account API (Personal Access Token): sessions, connect, QR code

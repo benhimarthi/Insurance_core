@@ -28,5 +28,8 @@ export function createWhatsAppApi({ call, askReason, getContext }) {
     startLink: (tenantId, { displayNumber, reason }) => w(tenantId, { action: 'startLink', displayNumber, reason }),
     linkStatus: async (tenantId) => w(tenantId, { action: 'linkStatus', reason: await readReason(tenantId) }),
     unlink: (tenantId, { reason }) => w(tenantId, { action: 'unlink', reason }),
+    // the insurer's admin (channel:manage): no reason needed for their own insurer
+    status: async (tenantId) => w(tenantId, { action: 'status', reason: await readReason(tenantId) }),
+    reconnect: async (tenantId) => w(tenantId, { action: 'reconnect', reason: await readReason(tenantId) }),
   };
 }

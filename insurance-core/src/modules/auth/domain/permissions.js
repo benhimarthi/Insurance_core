@@ -12,6 +12,7 @@ const PERMISSIONS = Object.freeze([
   'members:read',     // list members and pending invitations
   'members:manage',   // invite, change role, disable, remove members
   'tenants:manage',   // create insurers, rename, suspend, rotate their web chat key (platform team)
+  'channel:manage',   // the insurer's WhatsApp number: see its connection, reconnect it (QR code), send a test
 ]);
 
 module.exports = { PERMISSIONS };

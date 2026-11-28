@@ -316,3 +316,52 @@ test('WaSender account API: endpoints, Bearer token, errors with WaSender\'s mes
   const err = await denied.connect(7).catch((e) => e);
   assert.match(err.providerError, /active subscription/);
 });
+
+test('the insurer\'s admin reconnects their own number by QR code, without the platform team; nothing else', async () => {
+  const env = makeEnv();
+  const plat = env.user('plat', { platformRole: 'platform_admin' });
+  env.seedMember(TENANT, 'admin-1', 'tenant_admin');
+  const admin = env.user('admin-1');
+  const as = (auth, data) => env.app.handleWhatsApp({ auth, data: { tenantId: TENANT, ...data } });
+
+  // the platform team set the number up once
+  await as(plat, { action: 'saveAccountToken', token: 'wasender-personal-token-0001', reason: 'platform account' });
+  await as(plat, { action: 'startLink', displayNumber: '+212611111111', reason: 'connect the number' });
+  env.waSenderAccount.scan(1);
+  await as(plat, { action: 'linkStatus', reason: 'connect the number' });
+
+  // later the phone logs out
+  env.waSenderAccount.sessions.get(1).status = 'logged_out';
+  await env.whatsappSettings.saveConnection(TENANT, 'logged_out');
+
+  // the admin sees it, without keys or webhook details, and without giving a reason
+  const status = await as(admin, { action: 'status' });
+  assert.deepStrictEqual([status.connection, status.canReconnect, status.displayNumber], ['logged_out', true, '+212611111111']);
+  assert.ok(!('credentialHints' in status) && !('webhookUrl' in status));
+
+  // reconnect: a new QR code for the same session; once scanned, the channel is back
+  const r = await as(admin, { action: 'reconnect' });
+  assert.deepStrictEqual([r.status, !!r.qrCode], ['need_scan', true]);
+  assert.strictEqual(env.waSenderAccount.calls.filter((c) => c[0] === 'create').length, 1, 'no new session');
+  env.waSenderAccount.scan(1);
+  const back = await as(admin, { action: 'linkStatus' });
+  assert.deepStrictEqual([back.status, back.view.connection, back.view.enabled], ['connected', 'connected', true]);
+  assert.ok(!('credentialHints' in back.view));
+  assert.ok(env.whatsappSettings.events.some((e) => e.role === 'tenant_admin' && e.by === 'admin-1'), 'audited as the admin');
+  assert.deepStrictEqual(await as(admin, { action: 'sendTest', to: '+212600000123' }), { ok: true });
+
+  // setup stays with the platform team
+  for (const data of [{ action: 'get' }, { action: 'configure', settings: { provider: 'wasender' } }, { action: 'startLink', displayNumber: '+212699999999' },
+    { action: 'saveAccountToken', token: 'x'.repeat(20) }, { action: 'unlink' }, { action: 'setEnabled', enabled: false }]) {
+    assert.strictEqual(await code(as(admin, { ...data, reason: 'trying it' })), 'FORBIDDEN', data.action);
+  }
+  // and other roles see nothing
+  assert.strictEqual(await code(as(env.underwriter(), { action: 'status' })), 'FORBIDDEN');
+});
+
+test('reconnect needs a number linked by QR code', async () => {
+  const env = makeEnv();
+  env.seedMember(TENANT, 'admin-1', 'tenant_admin');
+  assert.strictEqual(await code(env.app.handleWhatsApp({ auth: env.user('admin-1'), data: { tenantId: TENANT, action: 'reconnect' } })), 'WHATSAPP_NOT_LINKED');
+  assert.strictEqual((await env.app.handleWhatsApp({ auth: env.user('admin-1'), data: { tenantId: TENANT, action: 'status' } })).canReconnect, false);
+});

@@ -4,12 +4,13 @@ const { AppError } = require('../../../../shared/errors');
 const { validateSettings, validateCredentials, settingsView, E164 } = require('../../domain/settings');
 
 const PERMISSION = 'tenants:manage'; // the platform team connects insurers' numbers
+const TEST = 'channel:manage';        // a test message: the insurer's admin too
 
 /** Reading and changing an insurer's WhatsApp settings; every change needs a reason (audit). */
 function makeSettings({ authorizer, tenants, settingsStore, providers, webhookBaseUrl, view = null, logger }) {
   const show = (tenantId) => (view ? view(tenantId) : settingsStore.get(tenantId).then((stored) => settingsView({ tenantId, stored, webhookBaseUrl })));
-  async function guard({ caller, tenantId, reason }) {
-    const ctx = await authorizer.authorize({ caller, tenantId, permission: PERMISSION, reason });
+  async function guard({ caller, tenantId, reason, permission = PERMISSION }) {
+    const ctx = await authorizer.authorize({ caller, tenantId, permission, reason });
     if (!(await tenants.load(tenantId))) throw new AppError('not-found', 'TENANT_NOT_FOUND');
     return ctx;
   }
@@ -46,7 +47,7 @@ function makeSettings({ authorizer, tenants, settingsStore, providers, webhookBa
 
   /** Sends one message to a number of the staff's choice, to check the connection end to end. */
   async function sendWhatsAppTest({ caller, tenantId, reason, to }) {
-    await guard({ caller, tenantId, reason });
+    await guard({ caller, tenantId, reason, permission: TEST });
     if (!E164.test(String(to || ''))) throw new AppError('invalid-argument', 'WHATSAPP_BAD_NUMBER');
     const stored = await settingsStore.get(tenantId);
     if (!stored) throw new AppError('failed-precondition', 'WHATSAPP_NOT_CONFIGURED');

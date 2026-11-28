@@ -20,10 +20,10 @@ const UNDERWRITER_PERMISSIONS = ['case:read', 'case:decide', 'policy:read', 'con
 const TENANT_ROLES_LIST = ['tenant_admin', 'underwriter', 'underwriting_manager', 'auditor'];
 
 const ROLES = Object.freeze({
-  // Runs the insurer's workspace: people and settings. Can SEE cases but cannot decide them.
+  // Runs the insurer's workspace: people, settings, reconnecting its WhatsApp number. Can SEE cases but cannot decide them.
   tenant_admin: {
     scope: 'tenant', mfa: true,
-    permissions: ['case:read', 'policy:read', 'config:read', 'members:read', 'members:manage'],
+    permissions: ['case:read', 'policy:read', 'config:read', 'members:read', 'members:manage', 'channel:manage'],
     grantable: TENANT_ROLES_LIST,
   },
   underwriter: {
@@ -47,7 +47,7 @@ const ROLES = Object.freeze({
   // reading customer data means adding yourself as a member, which is logged with a reason.
   platform_admin: {
     scope: 'platform', mfa: true,
-    permissions: ['members:read', 'members:manage', 'config:read', 'config:write', 'tenants:manage'],
+    permissions: ['members:read', 'members:manage', 'config:read', 'config:write', 'tenants:manage', 'channel:manage'],
     grantable: TENANT_ROLES_LIST,
   },
 });

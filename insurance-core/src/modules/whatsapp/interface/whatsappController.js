@@ -6,6 +6,7 @@ const { AppError } = require('../../../shared/errors');
  * The `whatsapp` callable (platform team, tenants:manage, with a reason):
  *   get, configure { settings, credentials? }, setEnabled { enabled }, sendTest { to }
  *   linking a WaSender number by QR code: saveAccountToken { token }, startLink { displayNumber }, linkStatus, unlink
+ *   the insurer's admin (channel:manage): status, reconnect, linkStatus, sendTest
  */
 function createWhatsAppController(api) {
   const actions = {
@@ -17,6 +18,8 @@ function createWhatsAppController(api) {
     startLink: ({ c, d }) => api.startLink({ ...c, displayNumber: d.displayNumber }),
     linkStatus: ({ c }) => api.linkStatus(c),
     unlink: ({ c }) => api.unlink(c),
+    status: ({ c }) => api.getWhatsAppStatus(c),
+    reconnect: ({ c }) => api.reconnect(c),
   };
   return async function handle({ auth, data }) {
     const d = data || {};
