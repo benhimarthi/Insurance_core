@@ -81,8 +81,9 @@ const hintOf = (secret) => (typeof secret === 'string' && secret.length >= 8 ? `
 const hintsOf = (credentials) => Object.fromEntries(Object.entries(credentials || {}).map(([k, v]) => [k, hintOf(v)]));
 
 /** The settings as staff see them: never a key, only hints, plus the URL to give the provider. */
-function settingsView({ tenantId, stored, webhookBaseUrl }) {
-  if (!stored) return { tenantId, configured: false, providers: providerList(), webhookUrl: webhookUrl(webhookBaseUrl, tenantId) };
+function settingsView({ tenantId, stored, webhookBaseUrl, accounts = {} }) {
+  const linking = Object.fromEntries(Object.entries(accounts).map(([p, a]) => [p, { accountConfigured: !!(a && a.token), accountHint: (a && a.hint) || null }]));
+  if (!stored) return { tenantId, configured: false, providers: providerList(), webhookUrl: webhookUrl(webhookBaseUrl, tenantId), linking };
   return {
     tenantId,
     configured: true,
@@ -92,14 +93,19 @@ function settingsView({ tenantId, stored, webhookBaseUrl }) {
     phoneNumberId: stored.phoneNumberId || null,
     template: stored.template || null,
     credentialHints: stored.hints || {},
+    linked: !!stored.sessionId,              // created from the staff app (QR code)
+    connection: stored.connection || null,   // the provider's live state: connected, need_scan, logged_out...
+    connectionAt: stored.connectionAt || null,
     updatedAt: stored.updatedAt || null,
     updatedBy: stored.updatedByEmail || stored.updatedBy || null,
     webhookUrl: webhookUrl(webhookBaseUrl, tenantId),
     providers: providerList(),
+    linking,
   };
 }
 
 const providerList = () => Object.entries(PROVIDERS).map(([id, p]) => ({ id, label: p.label, credentials: p.credentials }));
+const LINKABLE = Object.freeze(['wasender']); // providers whose numbers can be linked from the staff app (QR code)
 const webhookUrl = (base, tenantId) => (base ? `${String(base).replace(/\/+$/, '')}/${encodeURIComponent(tenantId)}` : null);
 
-module.exports = { PROVIDERS, E164, isProvider, validateSettings, validateCredentials, hintOf, hintsOf, settingsView };
+module.exports = { LINKABLE, PROVIDERS, E164, isProvider, validateSettings, validateCredentials, hintOf, hintsOf, settingsView };

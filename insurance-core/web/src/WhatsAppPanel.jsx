@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { QrCode } from './QrCode.jsx';
 import { whatsappText } from './whatsappText.js';
 import { messageOf, reasonOf } from './tenantsApi.js';
 
@@ -32,7 +33,8 @@ export function WhatsAppPanel({ api, tenantId, lang }) {
       setView(v); setForm(blank(v.configured ? v : null)); setKeys({}); setState('ready');
     } catch (err) {
       const code = String((err && err.code) || '').replace(/^functions\//, '');
-      if (code === 'not-found' || code === 'internal') { setState('missing'); return; } // the function is not deployed
+      const ours = /^[A-Z_]+$/.test(reasonOf(err)); // our own reasons (TENANT_NOT_FOUND...) mean the function answered
+      if (!ours && (code === 'not-found' || code === 'internal')) { setState('missing'); return; } // the function is not deployed
       setLoadError(err); setState('error');
     }
   }, [api, tenantId]);
@@ -53,6 +55,8 @@ export function WhatsAppPanel({ api, tenantId, lang }) {
     const own = x.errors[reason];
     if (reason === 'WHATSAPP_INVALID' && err.details && err.details.errors) {
       setFeedback({ kind: 'error', text: own, list: err.details.errors.map((e) => `${x.paths[e.path] || x.keys[e.path.replace('credentials.', '')] || e.path} : ${e.message}`) });
+    } else if (reason === 'WHATSAPP_PROVIDER_ERROR') {
+      setFeedback({ kind: 'error', text: `${own} ${(err.details && err.details.providerError) || ''}` });
     } else if (reason === 'WHATSAPP_SEND_FAILED') {
       setFeedback({ kind: 'error', text: err.details && err.details.windowClosed ? x.testWindow : `${own} ${(err.details && err.details.providerError) || ''}` });
     } else {
@@ -94,7 +98,7 @@ export function WhatsAppPanel({ api, tenantId, lang }) {
       <h2>
         {x.title}{' '}
         <span className={`badge ${view.configured && view.enabled ? '' : 'warn'}`}>{status}</span>
-        {view.configured && <span className="muted small"> · {view.providers.find((p) => p.id === view.provider)?.label}{view.displayNumber ? ` · ${view.displayNumber}` : ''}</span>}
+        {view.configured && <span className="muted small"> · {view.providers.find((p) => p.id === view.provider)?.label}{view.displayNumber ? ` · ${view.displayNumber}` : ''}{view.connection ? ` · ${x.qr.state[view.connection] || view.connection}` : ''}</span>}
       </h2>
       <p className="muted">{x.intro}</p>
 
@@ -113,12 +117,18 @@ export function WhatsAppPanel({ api, tenantId, lang }) {
             <p className="muted small">{x.templateHelp}</p>
           </>
         )}
-        {provider.credentials.map((k) => (
-          <label key={`${form.provider}:${k}`}>{x.keys[k] || k}
-            <input type="password" value={keys[k] || ''} onChange={(e) => setKeys({ ...keys, [k]: e.target.value })}
-              placeholder={hint(k) ? x.kept(hint(k)) : ''} autoComplete="new-password" spellCheck={false} />
-          </label>
-        ))}
+        {form.provider === 'wasender' && (
+          <WaSenderLink api={api} tenantId={tenantId} view={view} displayNumber={form.displayNumber.trim()} note={note} lang={lang}
+            onView={setView} onError={showError} onOk={(text) => setFeedback({ kind: 'ok', text })} onFail={(text) => setFeedback({ kind: 'error', text })} />
+        )}
+        <Keys open={form.provider !== 'wasender'} summary={x.qr.manual}>
+          {provider.credentials.map((k) => (
+            <label key={`${form.provider}:${k}`}>{x.keys[k] || k}
+              <input type="password" value={keys[k] || ''} onChange={(e) => setKeys({ ...keys, [k]: e.target.value })}
+                placeholder={hint(k) ? x.kept(hint(k)) : ''} autoComplete="new-password" spellCheck={false} />
+            </label>
+          ))}
+        </Keys>
         <label className="check"><input type="checkbox" checked={form.enabled} onChange={set('enabled')} /> {x.enabled}</label>
         <label>{x.note}<input value={note} onChange={(e) => setNote(e.target.value)} placeholder={x.notePh} maxLength={500} /></label>
         <div className="toolbar">
@@ -150,5 +160,100 @@ export function WhatsAppPanel({ api, tenantId, lang }) {
         </form>
       )}
     </section>
+  );
+}
+
+/** Manual keys: always open for the Cloud API, folded for WaSender (the QR code fills them). */
+function Keys({ open, summary, children }) {
+  if (open) return children;
+  return <details className="wa-manual"><summary>{summary}</summary>{children}</details>;
+}
+
+const POLL_MS = 4000;
+const POLL_LIMIT_MS = 3 * 60 * 1000;
+
+/**
+ * WaSender: the platform's account token (once), then "Connecter par QR code": the server creates the
+ * session with our webhook, the QR code is drawn here, and the panel polls until the phone is linked.
+ */
+function WaSenderLink({ api, tenantId, view, displayNumber, note, lang, onView, onError, onOk, onFail }) {
+  const x = whatsappText(lang).qr;
+  const account = (view.linking && view.linking.wasender) || {};
+  const [token, setToken] = useState('');
+  const [editToken, setEditToken] = useState(!account.accountConfigured);
+  const [qr, setQr] = useState(null);       // { code, status } while linking
+  const [busy, setBusy] = useState(false);
+  const timer = useRef(null);
+  const started = useRef(0);
+  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
+  useEffect(() => stop, []);
+  const ready = note.trim().length >= 5 && !busy;
+  const connected = view.provider === 'wasender' && view.connection === 'connected' && view.enabled;
+
+  async function poll() {
+    try {
+      const r = await api.linkStatus(tenantId);
+      onView(r.view);
+      if (r.status === 'connected') { stop(); setQr(null); onOk(x.connected); return; }
+      if (Date.now() - started.current > POLL_LIMIT_MS) { stop(); setQr(null); onFail(x.timeout); return; }
+      setQr((q) => ({ code: r.qrCode || (q && q.code), status: r.status }));
+      timer.current = setTimeout(poll, POLL_MS);
+    } catch (err) { stop(); setQr(null); onError(err); }
+  }
+
+  async function start() {
+    setBusy(true);
+    try {
+      const r = await api.startLink(tenantId, { displayNumber, reason: note.trim() });
+      onView(r.view);
+      if (r.status === 'connected') { onOk(x.connected); return; }
+      setQr({ code: r.qrCode, status: r.status });
+      started.current = Date.now();
+      stop(); timer.current = setTimeout(poll, POLL_MS);
+    } catch (err) { onError(err); } finally { setBusy(false); }
+  }
+
+  async function saveToken() {
+    setBusy(true);
+    try { onView(await api.saveAccountToken(tenantId, { token: token.trim(), reason: note.trim() })); setToken(''); setEditToken(false); onOk(x.accountSaved); } catch (err) { onError(err); } finally { setBusy(false); }
+  }
+
+  async function unlink() {
+    if (!window.confirm(x.unlinkConfirm)) return;
+    setBusy(true);
+    try { onView(await api.unlink(tenantId, { reason: note.trim() })); } catch (err) { onError(err); } finally { setBusy(false); }
+  }
+
+  return (
+    <fieldset className="wa-link">
+      <legend>{x.title}</legend>
+      {account.accountConfigured && !editToken
+        ? <p className="muted small">{x.accountSet(account.accountHint)} <button type="button" className="link" onClick={() => setEditToken(true)}>{x.accountChange}</button></p>
+        : (
+          <div className="wa-token">
+            <label>{x.account}<input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="new-password" spellCheck={false} /></label>
+            <button type="button" onClick={saveToken} disabled={!ready || token.trim().length < 16}>{x.accountSave}</button>
+          </div>
+        )}
+      {account.accountConfigured && !qr && (
+        <>
+          {!connected && <p className="muted small">{x.needNumber}</p>}
+          <div className="toolbar">
+            <button type="button" onClick={start} disabled={!ready || displayNumber.length < 8}>{view.linked ? x.again : x.start}</button>
+            {view.linked && <button type="button" onClick={unlink} disabled={!ready}>{x.unlink}</button>}
+          </div>
+        </>
+      )}
+      {qr && (
+        <div className="wa-qr" aria-live="polite">
+          {qr.code ? <QrCode value={qr.code} /> : null}
+          <div>
+            <p>{x.steps}</p>
+            <p className="muted small">{qr.status === 'connecting' ? x.connecting : x.waiting}</p>
+            <button type="button" onClick={() => { stop(); setQr(null); }}>{x.cancel}</button>
+          </div>
+        </div>
+      )}
+    </fieldset>
   );
 }

@@ -49,8 +49,20 @@ test('WaSender: sendText posts to /send-message with the bearer key; HTTP errors
   assert.strictEqual(calls[0].init.headers.authorization, 'Bearer KEY');
   assert.deepStrictEqual(JSON.parse(calls[0].init.body), { to: '+212600000001', text: 'Salut' });
 
-  const bad = createWaSenderAdapter({ apiKey: 'k', webhookSecret: 's', fetchImpl: async () => ({ ok: false, status: 429 }) });
-  await assert.rejects(bad.sendText('+1', 'x'), /HTTP 429/);
+  const bad = createWaSenderAdapter({ apiKey: 'k', webhookSecret: 's', fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({ message: 'Invalid API key' }) }) });
+  await assert.rejects(bad.sendText('+1', 'x'), /HTTP 401: Invalid API key/);
+});
+
+test('WaSender: rate limits (429 retry_after): short waits are waited out, long ones go back to the outbox', async () => {
+  const waits = [];
+  let n = 0;
+  const flaky = async () => (n++ === 0 ? { ok: false, status: 429, json: async () => ({ retry_after: 5 }) } : { ok: true, json: async () => ({ success: true }) });
+  const ch = createWaSenderAdapter({ apiKey: 'k', webhookSecret: 's', fetchImpl: flaky, sleep: async (ms) => { waits.push(ms); } });
+  await ch.sendText('+212600000001', 'a');
+  assert.deepStrictEqual([n, waits], [2, [5250]]);
+  const trial = createWaSenderAdapter({ apiKey: 'k', webhookSecret: 's', fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({ retry_after: 60 }) }), sleep: async () => assert.fail('no inline wait') });
+  const err = await trial.sendText('+1', 'x').catch((e) => e);
+  assert.strictEqual(err.retryAfterSeconds, 60);
 });
 
 // ---------- Gemini ----------

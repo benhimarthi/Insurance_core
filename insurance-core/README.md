@@ -182,8 +182,8 @@ insurer in `gatewaySelection.js`, with its webhook pointed at the `paymentWebhoo
 - Replace the demo payment adapter with the provider's (CMI, Stripe...) and per-tenant webhook secrets.
 - Replace the Firestore policy admin with the insurer's system; keep idempotency on the case id.
 - Set a retention policy for uploaded documents; turn on App Check for `underwriterDecision`.
-- Test WhatsApp live with each provider: WaSender document sending and media download are marked UNVERIFIED in
-  `src/modules/whatsapp/infrastructure/wasender.js`; the Cloud API adapter follows Meta's documented API (check `WHATSAPP_GRAPH_VERSION`).
+- Test WhatsApp live with each provider. The WaSender adapters follow WaSender's API docs; the Cloud API adapter
+  follows Meta's API as documented when it was written (not re-checked against Meta's site: check `WHATSAPP_GRAPH_VERSION`).
 - Have a native speaker proofread the darija messages.
 
 ## WhatsApp (whatsapp module)
@@ -194,10 +194,16 @@ official **Meta WhatsApp Cloud API**. The platform team connects it in the staff
    (never change it later: the stored provider keys would have to be entered again).
 2. Add `whatsapp` to `ENABLED_MODULES` in `.env.<project>` and deploy: functions `whatsappWebhook` (messages in),
    `whatsappDelivery` (every 2 minutes: retries, held messages) and the `whatsapp` callable (settings).
-3. In the staff app, for the insurer: provider, displayed number, keys, reason, *Enregistrer*. Copy the webhook URL
-   (`https://europe-west1-<project>.cloudfunctions.net/whatsappWebhook/{tenantId}`) into the provider:
-   - WaSender: session → Webhook: the URL, the same webhook secret, event `messages.received`.
-   - Meta: WhatsApp → Configuration: callback URL, the verify token, subscribe to `messages`. Use a permanent
+3. In the staff app, for the insurer:
+   - **WaSender, by QR code (no WaSender dashboard needed):** once for the whole platform, paste the WaSender
+     *Personal Access Token* (WaSender → Settings → Personal Access Token; stored encrypted). Then for each insurer:
+     displayed number, reason, *Connecter par QR code*, and scan the code with that number's phone (WhatsApp →
+     Linked devices → Link a device). The server creates the session with our webhook (`messages.received`,
+     `session.status`; groups ignored, account protection on, messages not logged at WaSender), keeps the session's
+     keys encrypted and turns the channel on when the phone is linked. *Déconnecter le numéro* logs it out.
+   - **WaSender, manual:** a session made in WaSender: its API key and webhook secret, and in WaSender the webhook
+     URL (`https://europe-west1-<project>.cloudfunctions.net/whatsappWebhook/{tenantId}`), same secret.
+   - **Meta:** WhatsApp → Configuration: callback URL, the verify token, subscribe to `messages`. Use a permanent
      (system user) access token, and get a re-engagement template approved (e.g. `reprise_conversation`).
 4. *Envoyer un message test* checks the connection end to end.
 
@@ -207,6 +213,9 @@ How it behaves:
   `X-Hub-Signature-256` over the raw body) before anything is read.
 - Replies go out right after each message; anything that fails is retried in order (a later message of a case waits),
   then marked `failed` after 8 attempts. Decisions and payment confirmations reach WhatsApp customers at once.
+- Consecutive texts of a case are sent as one WhatsApp message. WaSender allows one message every 5 s with account
+  protection (one a minute on a trial): short waits are waited out, longer ones go back to the delivery job.
+- WaSender's `session.status` events update the connection shown in the panel (e.g. `logged_out`: scan again).
 - Meta allows free-form messages only within 24 h of the customer's last message. After that, messages are `held`,
   the approved template invites the customer to reply (once), and the held messages go out first when they do.
   WaSender has no such window.

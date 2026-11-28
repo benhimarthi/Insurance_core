@@ -6,7 +6,8 @@ const { validateSettings, validateCredentials, settingsView, E164 } = require('.
 const PERMISSION = 'tenants:manage'; // the platform team connects insurers' numbers
 
 /** Reading and changing an insurer's WhatsApp settings; every change needs a reason (audit). */
-function makeSettings({ authorizer, tenants, settingsStore, providers, webhookBaseUrl, logger }) {
+function makeSettings({ authorizer, tenants, settingsStore, providers, webhookBaseUrl, view = null, logger }) {
+  const show = (tenantId) => (view ? view(tenantId) : settingsStore.get(tenantId).then((stored) => settingsView({ tenantId, stored, webhookBaseUrl })));
   async function guard({ caller, tenantId, reason }) {
     const ctx = await authorizer.authorize({ caller, tenantId, permission: PERMISSION, reason });
     if (!(await tenants.load(tenantId))) throw new AppError('not-found', 'TENANT_NOT_FOUND');
@@ -16,7 +17,7 @@ function makeSettings({ authorizer, tenants, settingsStore, providers, webhookBa
 
   async function getWhatsAppSettings({ caller, tenantId, reason }) {
     await guard({ caller, tenantId, reason });
-    return settingsView({ tenantId, stored: await settingsStore.get(tenantId), webhookBaseUrl });
+    return show(tenantId);
   }
 
   async function configureWhatsApp({ caller, tenantId, reason, settings, credentials }) {
@@ -28,8 +29,9 @@ function makeSettings({ authorizer, tenants, settingsStore, providers, webhookBa
     const c = validateCredentials(s.value.provider, credentials, { required: !sameProvider });
     const errors = [...s.errors, ...c.errors];
     if (errors.length) throw new AppError('invalid-argument', 'WHATSAPP_INVALID', { errors });
-    await settingsStore.save(tenantId, { settings: s.value, credentials: c.value, replaceCredentials: !sameProvider, actor: actorOf(caller), role: ctx.role, reason: reason.trim() });
-    return settingsView({ tenantId, stored: await settingsStore.get(tenantId), webhookBaseUrl });
+    const keep = sameProvider && current.sessionId ? { sessionId: current.sessionId, connection: current.connection || null } : {}; // a number linked by QR stays linked
+    await settingsStore.save(tenantId, { settings: { ...s.value, ...keep }, credentials: c.value, replaceCredentials: !sameProvider, actor: actorOf(caller), role: ctx.role, reason: reason.trim() });
+    return show(tenantId);
   }
 
   async function setWhatsAppEnabled({ caller, tenantId, reason, enabled }) {
@@ -37,9 +39,9 @@ function makeSettings({ authorizer, tenants, settingsStore, providers, webhookBa
     if (!(typeof reason === 'string' && reason.trim().length >= 5)) throw new AppError('invalid-argument', 'REASON_REQUIRED');
     const current = await settingsStore.get(tenantId);
     if (!current) throw new AppError('failed-precondition', 'WHATSAPP_NOT_CONFIGURED');
-    const { credentials: _keys, hints: _h, updatedAt: _u, updatedBy: _b, updatedByEmail: _e, ...settings } = current;
+    const { credentials: _keys, hints: _h, updatedAt: _u, updatedBy: _b, updatedByEmail: _e, connectionAt: _c, ...settings } = current;
     await settingsStore.save(tenantId, { settings: { ...settings, enabled: enabled === true }, credentials: {}, replaceCredentials: false, actor: actorOf(caller), role: ctx.role, reason: reason.trim() });
-    return settingsView({ tenantId, stored: await settingsStore.get(tenantId), webhookBaseUrl });
+    return show(tenantId);
   }
 
   /** Sends one message to a number of the staff's choice, to check the connection end to end. */

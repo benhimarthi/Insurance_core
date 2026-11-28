@@ -23,5 +23,10 @@ export function createWhatsAppApi({ call, askReason, getContext }) {
     configure: (tenantId, { settings, credentials, reason }) => w(tenantId, { action: 'configure', settings, credentials, reason }),
     setEnabled: (tenantId, { enabled, reason }) => w(tenantId, { action: 'setEnabled', enabled, reason }),
     sendTest: (tenantId, { to, reason }) => w(tenantId, { action: 'sendTest', to, reason }),
+    // linking a WaSender number by QR code
+    saveAccountToken: (tenantId, { token, reason }) => w(tenantId, { action: 'saveAccountToken', token, reason }),
+    startLink: (tenantId, { displayNumber, reason }) => w(tenantId, { action: 'startLink', displayNumber, reason }),
+    linkStatus: async (tenantId) => w(tenantId, { action: 'linkStatus', reason: await readReason(tenantId) }),
+    unlink: (tenantId, { reason }) => w(tenantId, { action: 'unlink', reason }),
   };
 }

@@ -6,6 +6,7 @@ const { hintsOf } = require('../domain/settings');
 /**
  * tenants/{t}/channels/whatsapp   settings + encrypted keys (no client access: firestore.rules has no match)
  * tenants/{t}/adminEvents/{id}    audit of every change (who, role, reason; never a key)
+ * platformSettings/whatsapp_{p}   the platform's provider account token (WaSender), encrypted (no client access)
  * Reads are cached for a minute per instance: webhooks arrive in bursts.
  */
 function createFirestoreSettingsStore({ db, cipher, now = () => new Date(), cacheMs = 60000 }) {
@@ -50,6 +51,25 @@ function createFirestoreSettingsStore({ db, cipher, now = () => new Date(), cach
       }));
       cache.delete(tenantId);
     },
+
+    /** The session's live state from the provider (connected, need_scan, logged_out...). Not audited. */
+    async saveConnection(tenantId, connection) {
+      await ref(tenantId).set({ connection, connectionAt: now().toISOString() }, { merge: true });
+      cache.delete(tenantId);
+    },
+
+    async getAccount(provider) {
+      const snap = await db.doc(`platformSettings/whatsapp_${provider}`).get();
+      if (!snap.exists) return null;
+      const d = snap.data();
+      try { return { token: cipher.decrypt(d.tokenEnc, `platform:${provider}`).token, hint: d.hint, updatedAt: d.updatedAt }; } catch { return { token: null, hint: d.hint, updatedAt: d.updatedAt }; }
+    },
+
+    async saveAccount(provider, { token, actor, reason, tenantId }) {
+      const at = now().toISOString();
+      await db.doc(`platformSettings/whatsapp_${provider}`).set({ tokenEnc: cipher.encrypt({ token }, `platform:${provider}`), hint: hintsOf({ token }).token, updatedAt: at, updatedBy: actor.uid });
+      await db.collection(`tenants/${tenantId}/adminEvents`).doc().set(stripUndefined({ type: 'whatsapp_account_token_changed', provider, at, by: actor.uid, byEmail: actor.email, reason }));
+    },
   };
 }
 
@@ -66,6 +86,10 @@ function createMemorySettingsStore({ now = () => new Date() } = {}) {
       docs.set(tenantId, { ...settings, credentials: keys, hints: hintsOf(keys), updatedAt: now().toISOString(), updatedBy: actor.uid, updatedByEmail: actor.email });
       events.push({ tenantId, by: actor.uid, role, reason, keysChanged: Object.keys(credentials) });
     },
+    async saveConnection(tenantId, connection) { const d = docs.get(tenantId); if (d) Object.assign(d, { connection, connectionAt: now().toISOString() }); },
+    accounts: new Map(),
+    async getAccount(provider) { return this.accounts.get(provider) || null; },
+    async saveAccount(provider, { token }) { this.accounts.set(provider, { token, hint: hintsOf({ token }).token, updatedAt: now().toISOString() }); },
   };
 }
 

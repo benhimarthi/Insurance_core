@@ -1,6 +1,6 @@
 'use strict';
 
-const { windowOpen, needsServiceWindow, failurePatch } = require('../../domain/delivery');
+const { windowOpen, needsServiceWindow, failurePatch, toSends } = require('../../domain/delivery');
 
 /**
  * Sends outbox entries of the WhatsApp channel, at least once, in order per case (see domain/delivery.js).
@@ -22,7 +22,8 @@ function makeDeliver({ settingsStore, providers, outbox, files, clock, logger })
       return adapters.get(tenantId);
     }
 
-    async function hold(e, stored, adapter) {
+    async function hold(send, stored, adapter) {
+      const e = send.entries[0];
       const key = `${e.tenantId}|${e.customerId}`;
       let note = null;
       if (!reengaged.has(key)) {
@@ -35,12 +36,16 @@ function makeDeliver({ settingsStore, providers, outbox, files, clock, logger })
           logger.error(`whatsapp ${e.tenantId}: customer outside the 24 h window and no template configured; message held`);
         }
       }
-      await outbox.mark(e.id, { status: 'held', heldAt: clock.now().toISOString(), ...(note ? { holdNote: note } : {}) });
-      stats.held += 1;
+      const heldAt = clock.now().toISOString();
+      for (const [i, x] of send.entries.entries()) await outbox.mark(x.id, { status: 'held', heldAt, ...(note && i === 0 ? { holdNote: note } : {}) });
+      stats.held += send.entries.length;
+      blockedCases.add(e.caseId); // later messages of the case wait behind it
     }
 
-    for (const e of entries) {
-      if (e.status !== 'pending' || e.channel !== 'whatsapp' || blockedCases.has(e.caseId)) continue;
+    const due = entries.filter((e) => e.status === 'pending' && e.channel === 'whatsapp');
+    for (const send of toSends(due)) {
+      const e = send.entries[0];
+      if (blockedCases.has(e.caseId)) continue;
       const now = clock.now();
       try {
         const a = await adapterFor(e.tenantId);
@@ -51,31 +56,29 @@ function makeDeliver({ settingsStore, providers, outbox, files, clock, logger })
         if (needsServiceWindow(stored.provider) && !openWindows.has(`${e.tenantId}|${e.customerId}`)) {
           const customer = e.customerId ? await outbox.getCustomer(e.tenantId, e.customerId) : null;
           if (!windowOpen({ provider: stored.provider, lastInboundAt: customer && customer.lastInboundAt, now })) {
-            await hold(e, stored, adapter);
-            blockedCases.add(e.caseId); // later messages of the case wait behind it
+            await hold(send, stored, adapter);
             continue;
           }
         }
 
-        if (e.kind === 'document') {
-          const url = await files.getSignedUrl(e.document.path, 15 * 60 * 1000);
-          await adapter.sendDocument(e.to, { url, filename: e.document.filename, mimeType: e.document.mimeType, caption: e.text });
+        if (send.kind === 'document') {
+          const url = await files.getSignedUrl(send.document.path, 15 * 60 * 1000);
+          await adapter.sendDocument(e.to, { url, filename: send.document.filename, mimeType: send.document.mimeType, caption: send.text });
         } else {
-          await adapter.sendText(e.to, e.text);
+          await adapter.sendText(e.to, send.text);
         }
-        await outbox.mark(e.id, { status: 'sent', attempts: (e.attempts || 0) + 1, sentAt: now.toISOString() });
-        stats.sent += 1;
+        for (const x of send.entries) await outbox.mark(x.id, { status: 'sent', attempts: (x.attempts || 0) + 1, sentAt: now.toISOString() });
+        stats.sent += send.entries.length;
       } catch (err) {
         const a = adapters.get(e.tenantId);
         if (err && err.windowClosed && a) { // the provider says the window is closed: hold instead of retrying
-          await hold(e, a.stored, a.adapter);
-          blockedCases.add(e.caseId);
+          await hold(send, a.stored, a.adapter);
           continue;
         }
-        await outbox.mark(e.id, failurePatch(e, err, now));
+        for (const x of send.entries) await outbox.mark(x.id, failurePatch(x, err, now));
         logger.error(`whatsapp outbox ${e.id} failed (attempt ${(e.attempts || 0) + 1}): ${err.message}`);
         blockedCases.add(e.caseId);
-        stats.failed += 1;
+        stats.failed += send.entries.length;
       }
     }
     return stats;

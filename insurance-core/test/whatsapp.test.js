@@ -139,10 +139,11 @@ test('24 h window (Cloud API): late messages are held, one template invites the 
 
   // the customer answers: the held messages first, in order, then the reply to "oui"
   await env.say('oui');
-  const after = env.channel.texts().slice(-3);
-  assert.match(after[0], /accept|approuv|bonne nouvelle/i);
-  assert.strictEqual(after[1], 'Une question ? Répondez ici.');
-  assert.match(after[2], /réglez|paiement|lien/i);
+  const after = env.channel.texts().at(-1); // one message: the held ones first, then the reply to "oui"
+  const parts = after.split('\n\n');
+  assert.match(parts[0], /accept|approuv|bonne nouvelle/i);
+  assert.ok(parts.indexOf('Une question ? Répondez ici.') > 0);
+  assert.match(parts.at(-1), /réglez|paiement|lien/i);
   assert.strictEqual(env.db.list('outbox').filter((o) => o.status === 'held').length, 0);
 });
 
@@ -221,4 +222,97 @@ test('Cloud API: sending (text, document, template), the window error, media dow
   const big = cloud(async (url) => (url.endsWith('/7') ? { ok: true, json: async () => ({ url: 'https://l/7', file_size: 50 * 1024 * 1024 }) } : { ok: true }));
   await assert.rejects(big.downloadMedia({ ref: { mediaId: '7' } }), /too large/);
   await assert.rejects(cloud().downloadMedia({ ref: { mediaId: '../x' } }), /bad media id/);
+});
+
+// ---------- linking a WaSender number by QR code ----------
+
+const { createWaSenderAccount } = require('../src/modules/whatsapp');
+
+test('QR linking: account token once, session created with our webhook, QR shown, keys stored when the phone is linked', async () => {
+  const env = makeEnv({ tenants: { 'acme-insure': { tenant: { id: 'acme-insure', name: 'Acme', demo: false, status: 'active' }, config: require('../config/tenants/demo-insurer/motor.json') } } });
+  const plat = env.user('plat', { platformRole: 'platform_admin' });
+  const call = (data) => env.app.handleWhatsApp({ auth: plat, data: { tenantId: 'acme-insure', reason: 'connect Acme number', ...data } });
+
+  assert.strictEqual(await code(call({ action: 'startLink', displayNumber: '+212611111111' })), 'WHATSAPP_ACCOUNT_MISSING');
+  assert.strictEqual(await code(call({ action: 'saveAccountToken', token: 'short' })), 'WHATSAPP_INVALID');
+  const v0 = await call({ action: 'saveAccountToken', token: 'wasender-personal-token-0001' });
+  assert.deepStrictEqual(v0.linking.wasender, { accountConfigured: true, accountHint: '…0001' });
+  assert.doesNotMatch(JSON.stringify(v0), /personal-token/);
+  assert.strictEqual(await code(call({ action: 'startLink', displayNumber: '0611' })), 'WHATSAPP_BAD_NUMBER');
+
+  // start: the session is created for us with our webhook, and a QR code comes back
+  const start = await call({ action: 'startLink', displayNumber: '+212611111111' });
+  assert.strictEqual(start.status, 'need_scan');
+  assert.match(start.qrCode, /^2@qr-/);
+  const [, options] = env.waSenderAccount.calls.find((c) => c[0] === 'create');
+  assert.strictEqual(options.webhook_url, 'https://example.test/api/whatsapp/acme-insure');
+  assert.deepStrictEqual(options.webhook_events, ['messages.received', 'session.status']);
+  assert.deepStrictEqual([options.phone_number, options.account_protection, options.log_messages, options.ignore_groups], ['+212611111111', true, false, true]);
+  assert.strictEqual(start.view.enabled, false);          // not on before the phone is linked
+  assert.strictEqual(start.view.credentialHints.apiKey, '…cdef'); // the session's own keys, never shown
+
+  // polling: still waiting, a fresh QR code
+  const waiting = await call({ action: 'linkStatus' });
+  assert.deepStrictEqual([waiting.status, !!waiting.qrCode], ['need_scan', true]);
+
+  // the phone scans: the channel turns on, and messages flow with the session's secret
+  env.waSenderAccount.scan(1);
+  const done = await call({ action: 'linkStatus' });
+  assert.deepStrictEqual([done.status, done.view.enabled, done.view.linked, done.view.connection], ['connected', true, true, 'connected']);
+  const keys = (await env.whatsappSettings.get('acme-insure')).credentials; // the session's own keys, as WaSender returned them
+  assert.deepStrictEqual(keys, { apiKey: 'sess-key-1-abcdef', webhookSecret: 'hook-secret-1-abcd' });
+  // (here a stand-in replaces the WaSender adapter: it accepts the test secret)
+  assert.strictEqual((await env.app.handleWhatsAppWebhook({ tenantId: 'acme-insure', headers: { 'x-webhook-signature': WH_SECRET }, body: { messages: [{ messageId: 'w1', from: '+212600000555', text: 'Bonjour' }] } })).status, 200);
+
+  // a second start reuses the session (no second one at WaSender)
+  await call({ action: 'startLink', displayNumber: '+212611111111' });
+  assert.strictEqual(env.waSenderAccount.calls.filter((c) => c[0] === 'create').length, 1);
+  // a manual edit keeps the link
+  const edited = await call({ action: 'configure', settings: { provider: 'wasender', enabled: true, displayNumber: '+212611111112' } });
+  assert.strictEqual(edited.linked, true);
+
+  // unlink: logged out at WaSender, channel off
+  const off = await call({ action: 'unlink' });
+  assert.deepStrictEqual([off.enabled, off.connection], [false, 'disconnected']);
+});
+
+test('QR linking: WaSender errors are reported (no subscription, session limit)', async () => {
+  const env = makeEnv();
+  const plat = env.user('plat', { platformRole: 'platform_admin' });
+  const call = (data) => env.app.handleWhatsApp({ auth: plat, data: { tenantId: TENANT, reason: 'connect the number', ...data } });
+  await call({ action: 'saveAccountToken', token: 'wasender-personal-token-0001' });
+  env.waSenderAccount.failNext = 'You have reached your WhatsApp session limit.';
+  const err = await call({ action: 'startLink', displayNumber: '+212611111111' }).catch((e) => e);
+  assert.deepStrictEqual([err.message, err.details.providerError], ['WHATSAPP_PROVIDER_ERROR', 'You have reached your WhatsApp session limit.']);
+  assert.strictEqual(await code(call({ action: 'linkStatus' })), 'WHATSAPP_NOT_LINKED');
+});
+
+test('WaSender session.status events update the connection shown to staff', async () => {
+  const env = makeEnv();
+  env.channel.parseStatus = (body) => (body.event === 'session.status' ? body.data.status : null);
+  const res = await env.app.handleWhatsAppWebhook({ tenantId: TENANT, headers: { 'x-webhook-signature': WH_SECRET }, body: { event: 'session.status', data: { status: 'logged_out' } } });
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual((await env.whatsappSettings.get(TENANT)).connection, 'logged_out');
+});
+
+test('WaSender account API: endpoints, Bearer token, errors with WaSender\'s message', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push([init.method, url.replace('https://www.wasenderapi.com/api', ''), init.body ? JSON.parse(init.body) : null, init.headers.authorization]);
+    if (url.endsWith('/connect')) return { ok: true, status: 200, json: async () => ({ success: true, data: { status: 'NEED_SCAN', qrCode: '2@abc' } }) };
+    if (url.endsWith('/qrcode')) return { ok: true, status: 200, json: async () => ({ success: true, data: { qrCode: '2@def' } }) };
+    return { ok: true, status: 200, json: async () => ({ success: true, data: { id: 7, status: 'connected', api_key: 'k', webhook_secret: 's', phone_number: '+1' } }) };
+  };
+  const acc = createWaSenderAccount({ token: 'PAT', fetchImpl });
+  assert.deepStrictEqual(await acc.createSession({ name: 'x' }), { id: 7, status: 'connected', apiKey: 'k', webhookSecret: 's', phoneNumber: '+1' });
+  assert.deepStrictEqual(await acc.connect(7), { status: 'need_scan', qrCode: '2@abc' });
+  assert.strictEqual(await acc.getQrCode(7), '2@def');
+  await acc.getSession(7); await acc.updateSession(7, { webhook_url: 'u' }); await acc.disconnect(7);
+  assert.deepStrictEqual(calls.map((c) => `${c[0]} ${c[1]}`), ['POST /whatsapp-sessions', 'POST /whatsapp-sessions/7/connect', 'GET /whatsapp-sessions/7/qrcode', 'GET /whatsapp-sessions/7', 'PUT /whatsapp-sessions/7', 'POST /whatsapp-sessions/7/disconnect']);
+  assert.ok(calls.every((c) => c[3] === 'Bearer PAT'));
+  await assert.rejects(acc.getSession('../x'), /bad WaSender session id/);
+
+  const denied = createWaSenderAccount({ token: 'PAT', fetchImpl: async () => ({ ok: false, status: 403, json: async () => ({ success: false, error: 'You need to have an active subscription to connect a WhatsApp session.' }) }) });
+  const err = await denied.connect(7).catch((e) => e);
+  assert.match(err.providerError, /active subscription/);
 });

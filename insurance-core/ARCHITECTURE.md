@@ -196,8 +196,10 @@ src/modules/whatsapp/
     useCases/receive.js             webhook: authenticity, messages to the conversation, waiting messages first, then replies
     useCases/deliver.js             sends outbox entries: in order per case, held outside the window (one template)
     useCases/settings.js            get / configure / enable / test (platform team, tenants:manage, with a reason)
+    useCases/linking.js             WaSender by QR code: account token, create the session with our webhook, poll, unlink
   infrastructure/
     wasender.js, cloudApi.js        the two providers (same ProviderAdapter shape); memoryProvider.js for tests
+    wasenderAccount.js              WaSender's account API (Personal Access Token): sessions, connect, QR code
     providers.js                    picks the adapter from an insurer's stored settings
     cipher.js                       AES-256-GCM with WHATSAPP_SECRETS_KEY, insurer id as authenticated data
     firestoreSettingsStore.js       tenants/{t}/channels/whatsapp (no client access) + audit in adminEvents

@@ -35,6 +35,13 @@ function makeReceive({ tenants, settingsStore, providers, conversation, outbox, 
     const { loaded, adapter } = s;
     if (!adapter.verifyRequest({ headers: headers || {}, rawBody })) return { status: 401, body: { error: 'bad_signature' } };
 
+    const connection = adapter.parseStatus ? adapter.parseStatus(body) : null; // WaSender session.status
+    if (connection) {
+      await settingsStore.saveConnection(tenantId, connection);
+      if (connection !== 'connected') logger.error(`whatsapp ${tenantId}: session is ${connection}`);
+      return { status: 200, body: { ok: true } };
+    }
+
     let failed = false;
     for (const m of adapter.parseInbound(body).slice(0, MAX_INBOUND_PER_CALL)) {
       try {

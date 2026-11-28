@@ -25,12 +25,15 @@ const { createVerificationModule } = require('../modules/verification');
  */
 
 function buildApp({
-  repo, loadTenant, whatsappSettings, whatsappProvider = null, extractor, assistant = null, documentReader, demoDocumentReader = null,
+  repo, loadTenant, whatsappSettings, whatsappProvider = null, waSenderAccount = null, extractor, assistant = null, documentReader, demoDocumentReader = null,
   paymentAdapter, policyAdmin, storage, paymentSecret, pepper, authService, demoPay = null, verifier = null,
   now = () => new Date(), logger = console,
 }) {
   // WhatsApp: settings per insurer; whatsappProvider (tests) stands in for every real provider.
-  const providers = createProviders(whatsappProvider ? { factories: { wasender: () => whatsappProvider, cloud_api: () => whatsappProvider } } : {});
+  const providers = createProviders({
+    ...(whatsappProvider ? { factories: { wasender: () => whatsappProvider, cloud_api: () => whatsappProvider } } : {}),
+    ...(waSenderAccount ? { accounts: { wasender: () => waSenderAccount } } : {}),
+  });
   let conversation = null; // set below: the WhatsApp module hands messages to it
   const whatsapp = createWhatsAppModule({
     settingsStore: whatsappSettings, providers, outbox: repo.whatsappOutbox(), files: storage,

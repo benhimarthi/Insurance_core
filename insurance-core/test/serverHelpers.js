@@ -4,7 +4,7 @@ const baseConfig = require('../config/tenants/demo-insurer/motor.json');
 const { FakeFirestore } = require('./fakeFirestore');
 const { buildApp } = require('../src/server/app');
 const { createRepository } = require('../src/server/repository');
-const { createMemoryProvider, createMemorySettingsStore } = require('../src/modules/whatsapp');
+const { createMemoryProvider, createMemorySettingsStore, createMemoryWaSenderAccount } = require('../src/modules/whatsapp');
 const { createMemoryStorage } = require('../src/adapters/storage');
 const { createMockExtractor } = require('../src/modules/conversation');
 const { createDemoDocumentReader } = require('../src/modules/documents');
@@ -34,6 +34,7 @@ function makeEnv({ tenants, withVerifier = true } = {}) {
 
   const channel = createMemoryProvider({ secret: WH_SECRET }); // stands in for WaSender / the Cloud API
   const whatsappSettings = createMemorySettingsStore({ now });
+  const waSenderAccount = createMemoryWaSenderAccount();
   const storage = createMemoryStorage();
   const payments = createDemoGateway({ db, baseUrl: 'https://demo.example/pay', now });
   const realPolicyAdmin = createFirestorePolicyRegistry(db);
@@ -58,7 +59,7 @@ function makeEnv({ tenants, withVerifier = true } = {}) {
   }
 
   const app = buildApp({
-    repo, whatsappSettings, whatsappProvider: channel, extractor, storage, policyAdmin, now, logger,
+    repo, whatsappSettings, whatsappProvider: channel, waSenderAccount, extractor, storage, policyAdmin, now, logger,
     loadTenant: async (id) => table[id] || null,
     documentReader: createDemoDocumentReader(),
     paymentAdapter: payments,
@@ -70,7 +71,7 @@ function makeEnv({ tenants, withVerifier = true } = {}) {
   });
 
   let n = 0;
-  const env = { db, clock, now, errors, hooks, channel, whatsappSettings, storage, payments, policyAdmin, lookups, verifier, repo, app, authService, revoked, config: baseConfig };
+  const env = { db, clock, now, errors, hooks, channel, whatsappSettings, waSenderAccount, storage, payments, policyAdmin, lookups, verifier, repo, app, authService, revoked, config: baseConfig };
 
   /** One WhatsApp message through the real webhook handler. */
   env.say = (text, { from = PHONE, attachments = [], messageId, tenantId = TENANT } = {}) => app.handleWhatsAppWebhook({

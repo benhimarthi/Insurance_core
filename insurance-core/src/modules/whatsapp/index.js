@@ -3,6 +3,7 @@
 /**
  * WhatsApp module: the WhatsApp channel of every insurer.
  *   - settings per insurer: provider (WaSender or Meta Cloud API), number, keys (write-only, encrypted)
+ *   - linking a WaSender number from the staff app: the session is created for us, the QR code is shown
  *   - the provider webhook: authenticity, messages to the conversation module, replies out
  *   - delivery of the outbox: in order per case, retries, Meta's 24 h window (held messages + template)
  * This file is the composition root and the only public entry point.
@@ -15,11 +16,13 @@
 const { makeReceive } = require('./application/useCases/receive');
 const { makeDeliver } = require('./application/useCases/deliver');
 const { makeSettings } = require('./application/useCases/settings');
+const { makeLinking } = require('./application/useCases/linking');
 const { createWhatsAppController, createWebhookController } = require('./interface/whatsappController');
 const { createProviders } = require('./infrastructure/providers');
 const { createCipher } = require('./infrastructure/cipher');
 const { createFirestoreSettingsStore, createMemorySettingsStore } = require('./infrastructure/firestoreSettingsStore');
-const { createMemoryProvider } = require('./infrastructure/memoryProvider');
+const { createMemoryProvider, createMemoryWaSenderAccount } = require('./infrastructure/memoryProvider');
+const { createWaSenderAccount } = require('./infrastructure/wasenderAccount');
 const { createWaSenderAdapter } = require('./infrastructure/wasender');
 const { createCloudApiAdapter } = require('./infrastructure/cloudApi');
 const { PROVIDERS, validateSettings, validateCredentials } = require('./domain/settings');
@@ -49,15 +52,17 @@ function createWhatsAppModule({
     api.handleWebhook = createWebhookController({ receive, verifySubscription });
   }
   if (authorize) {
-    const settings = makeSettings({ authorizer: { authorize }, tenants, settingsStore, providers, webhookBaseUrl, logger });
-    Object.assign(api, settings);
-    api.handle = createWhatsAppController(settings);
+    const linking = makeLinking({ authorizer: { authorize }, tenants, settingsStore, providers, webhookBaseUrl, logger });
+    const settings = makeSettings({ authorizer: { authorize }, tenants, settingsStore, providers, webhookBaseUrl, view: linking.view, logger });
+    const { view: _v, ...linkActions } = linking;
+    Object.assign(api, settings, linkActions);
+    api.handle = createWhatsAppController({ ...settings, ...linkActions });
   }
   return api;
 }
 
 module.exports = {
   createWhatsAppModule, createProviders, createCipher, createFirestoreSettingsStore, createMemorySettingsStore,
-  createMemoryProvider, createWaSenderAdapter, createCloudApiAdapter,
+  createMemoryProvider, createMemoryWaSenderAccount, createWaSenderAdapter, createWaSenderAccount, createCloudApiAdapter,
   PROVIDERS, validateSettings, validateCredentials, MAX_ATTEMPTS, SERVICE_WINDOW_MS,
 };

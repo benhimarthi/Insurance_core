@@ -100,8 +100,8 @@ test('a failed send does not fail the request; the retry job delivers in order',
   env.clock.now = new Date(env.clock.now.getTime() + 5 * 60 * 1000);
   const stats = await env.app.retryOutbox();
   assert.deepStrictEqual(stats, { sent: 2, failed: 0, held: 0 });
-  assert.match(env.channel.texts()[0], /Bonjour !/);   // intro first
-  assert.match(env.channel.texts()[1], /Quel âge/);    // then the question
+  assert.strictEqual(env.channel.texts().length, 1);   // consecutive texts of a case: one WhatsApp message
+  assert.match(env.channel.texts()[0], /^Bonjour ![\s\S]*\n\n[\s\S]*Quel âge/); // intro first, then the question
 });
 
 test('outbox gives up after repeated failures and marks the entry failed', async () => {
@@ -227,7 +227,7 @@ test('a new case starts after a closed one, and after issuance once the day has 
   env.clock.now = new Date(env.clock.now.getTime() + 25 * 3600 * 1000);
   await env.say('Bonjour, une autre voiture');
   assert.strictEqual(env.cases().length, 2);
-  assert.match(env.channel.texts().slice(-2)[0], /Bonjour !/);
+  assert.match(env.lastText(), /^Bonjour ![\s\S]*\n\n/); // intro and first question, one WhatsApp message
 });
 
 test('web chat: demo tenant works without a key and returns messages in order', async () => {

@@ -29,4 +29,25 @@ function createMemoryProvider({ secret = 'test-secret', withTemplates = false } 
   return p;
 }
 
-module.exports = { createMemoryProvider };
+/**
+ * In-memory WaSender account for tests: sessions go need_scan -> connected when `scan(id)` is called.
+ * `failNext` makes the next call fail as WaSender does (e.g. no subscription).
+ */
+function createMemoryWaSenderAccount() {
+  const sessions = new Map();
+  let next = 1;
+  const a = {
+    sessions, calls: [], failNext: null,
+    scan(id) { sessions.get(id).status = 'connected'; },
+    guard(name, args) { a.calls.push([name, ...args]); if (a.failNext) { const m = a.failNext; a.failNext = null; throw Object.assign(new Error(m), { providerError: m }); } },
+    async createSession(p) { a.guard('create', [p]); const id = next++; const s = { id, status: 'disconnected', apiKey: `sess-key-${id}-abcdef`, webhookSecret: `hook-secret-${id}-abcd`, options: p }; sessions.set(id, s); return { ...s }; },
+    async updateSession(id, p) { a.guard('update', [id, p]); Object.assign(sessions.get(id), { options: p }); return { ...sessions.get(id) }; },
+    async getSession(id) { a.guard('get', [id]); return { ...sessions.get(id) }; },
+    async connect(id) { a.guard('connect', [id]); const s = sessions.get(id); if (s.status === 'connected') return { status: 'connected', qrCode: null }; s.status = 'need_scan'; return { status: 'need_scan', qrCode: `2@qr-${id}-${a.calls.length}` }; },
+    async getQrCode(id) { a.guard('qrcode', [id]); return `2@qr-${id}-${a.calls.length}`; },
+    async disconnect(id) { a.guard('disconnect', [id]); sessions.get(id).status = 'disconnected'; },
+  };
+  return a;
+}
+
+module.exports = { createMemoryProvider, createMemoryWaSenderAccount };
