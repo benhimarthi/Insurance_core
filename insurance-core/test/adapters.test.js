@@ -7,7 +7,7 @@ const { FakeFirestore } = require('./fakeFirestore');
 const { createWaSenderChannel } = require('../src/channels/whatsapp');
 const { createGemini } = require('../src/adapters/gemini');
 const { createLlmExtractor } = require('../src/modules/conversation');
-const { createLlmDocumentProcessor } = require('../src/adapters/documentProcessor');
+const { createDocumentsModule, createVisionDocumentReader } = require('../src/modules/documents');
 const { createTenantLoader } = require('../src/modules/tenants');
 const { createFirestorePolicyRegistry } = require('../src/modules/policy');
 const { createFirebaseStorage } = require('../src/adapters/storage');
@@ -83,7 +83,7 @@ test('Gemini plugged into the extractors: works, and degrades to "ask again" whe
   const down = createGemini({ apiKey: 'k', fetchImpl: async () => ({ ok: false, status: 503 }) });
   const exDown = createLlmExtractor({ callModel: down.callText });
   assert.deepStrictEqual((await exDown.extract({ message: 'x', language: 'en', question: { path: 'driver.age' }, questions: [] })).fields, {});
-  const dp = createLlmDocumentProcessor({ callModel: down.callVision });
+  const dp = createDocumentsModule({ reader: createVisionDocumentReader({ callModel: down.callVision }), logger: { error() {} } });
   const res = await dp.process({ attachment: { mimeType: 'image/png', data: Buffer.from('x') }, expectedTypes: ['national_id'] });
   assert.strictEqual(res.type, 'unknown');
 });

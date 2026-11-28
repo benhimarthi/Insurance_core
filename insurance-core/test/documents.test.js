@@ -3,8 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { config, NOW, FRENCH_ANSWERS, doc, converse } = require('./helpers');
-const { createLlmDocumentProcessor } = require('../src/adapters/documentProcessor');
-const { acceptDocument, nameSimilarity, yearsBetween, parseDate } = require('../src/documents/documents');
+const { createVisionDocumentReader, acceptDocument, nameSimilarity, yearsBetween, parseDate } = require('../src/modules/documents');
 const { evaluateCase } = require('../src/modules/underwriting');
 const { CASE_STATUS } = require('../src/shared/cases');
 
@@ -81,15 +80,15 @@ test('audit events never contain extracted personal values', async () => {
   assert.doesNotMatch(log, /Benali|BENALI|12345-A-6|1988/);
 });
 
-test('LLM document processor: valid JSON is used, failure means resend', async () => {
-  const good = createLlmDocumentProcessor({
+test('vision reader: valid JSON is used, failure means resend', async () => {
+  const good = createVisionDocumentReader({
     callModel: async () => '```json\n{"type":"national_id","fields":{"fullName":"Amine Benali","birthDate":"1988-05-14","expiryDate":"2031-02-01"},"confidence":0.9}\n```',
   });
-  const ok = await converse([...FRENCH_ANSWERS, { attachments: [{ filename: 'x.jpg' }] }], { documentProcessor: good });
+  const ok = await converse([...FRENCH_ANSWERS, { attachments: [{ filename: 'x.jpg' }] }], { documentReader: good });
   assert.ok(ok.caseDoc.documents.national_id);
 
-  const down = createLlmDocumentProcessor({ callModel: async () => { throw new Error('API down'); } });
-  const ko = await converse([...FRENCH_ANSWERS, { attachments: [{ filename: 'x.jpg' }] }], { documentProcessor: down });
+  const down = createVisionDocumentReader({ callModel: async () => { throw new Error('API down'); } });
+  const ko = await converse([...FRENCH_ANSWERS, { attachments: [{ filename: 'x.jpg' }] }], { documentReader: down });
   assert.strictEqual(ko.caseDoc.documents.national_id, undefined);
   assert.strictEqual(ko.caseDoc.flow.stage, 'documents');
 });
@@ -118,4 +117,59 @@ test('engine: document flags force a referral even for a clean profile', () => {
   const r = evaluateCase(clean, config);
   assert.strictEqual(r.status, 'refer');
   assert.ok(r.reasons.some((x) => x.code === 'OWNER_MISMATCH' && x.type === 'document'));
+});
+
+// ---------- the documents module ----------
+
+const { createDocumentsModule, createDemoDocumentReader, DOCUMENT_TYPE_IDS } = require('../src/modules/documents');
+
+test('documents module: needs a reader; demo scenarios go to the demo reader, the rest to the real one', async () => {
+  assert.throws(() => createDocumentsModule({}), /needs a reader/);
+  assert.throws(() => createDocumentsModule({ reader: { read: async () => ({}) }, demoReader: {} }), /read\(\) method/);
+
+  const seen = [];
+  const real = { read: async ({ attachment }) => { seen.push(attachment.filename); return { type: 'national_id', fields: {}, confidence: 0.9 }; } };
+  const docs = createDocumentsModule({ reader: real, demoReader: createDemoDocumentReader() });
+  assert.strictEqual((await docs.process({ attachment: { demoFixture: 'demo_id_ok' }, expectedTypes: ['national_id'] })).fields.fullName, 'Amine Benali');
+  await docs.process({ attachment: { filename: 'cin.jpg' }, expectedTypes: ['national_id'] });
+  assert.deepStrictEqual(seen, ['cin.jpg']);
+
+  // without a demo reader (tests, WhatsApp deployment) everything goes to the one reader
+  const only = createDocumentsModule({ reader: createDemoDocumentReader() });
+  assert.strictEqual((await only.process({ attachment: { demoFixture: 'demo_registration_ok' } })).type, 'vehicle_registration');
+});
+
+test('documents module: a failing or confused reader means an unreadable document, and logs no values', async () => {
+  const logs = [];
+  const logger = { error: (m) => logs.push(m) };
+  const unreadable = { type: 'unknown', fields: {}, confidence: 0 };
+  const down = createDocumentsModule({ reader: { read: async () => { throw new Error('quota exceeded'); } }, logger });
+  assert.deepStrictEqual(await down.process({ attachment: { filename: 'x.jpg' } }), unreadable);
+  assert.deepStrictEqual(logs, ['document reader failed: quota exceeded']);
+  for (const answer of [null, [], 'text']) {
+    const odd = createDocumentsModule({ reader: { read: async () => answer }, logger });
+    assert.deepStrictEqual(await odd.process({ attachment: {} }), unreadable);
+  }
+  const noFields = createDocumentsModule({ reader: { read: async () => ({ type: 'national_id', fields: 'x', confidence: '0.8' }) }, logger });
+  assert.deepStrictEqual(await noFields.process({ attachment: {} }), { type: 'national_id', fields: {}, confidence: 0.8 });
+  // the result still goes through acceptance: missing fields are unreadable
+  assert.strictEqual(noFields.accept(await noFields.process({ attachment: {} }), config, NOW).issue, 'ILLEGIBLE');
+});
+
+test('documents module: names match across case, accents, order and Arabic digits; no prototype tricks', async () => {
+  assert.strictEqual(nameSimilarity('Bénali AMINE', 'amine benali'), 1);
+  assert.strictEqual(nameSimilarity('', 'amine'), 0);
+  const demo = createDemoDocumentReader();
+  assert.strictEqual((await demo.read({ attachment: { filename: 'constructor.png' } })).type, 'unknown');
+  assert.strictEqual(acceptDocument({ type: 'constructor', confidence: 1, fields: {} }, config, NOW).issue, 'WRONG_TYPE');
+});
+
+test('documents module: the tenants rules validator knows exactly the readable document types', () => {
+  const { validateRuleConfig } = require('../src/modules/tenants');
+  for (const type of DOCUMENT_TYPE_IDS) {
+    const c = JSON.parse(JSON.stringify(config)); c.documents.required = [type];
+    assert.ok(validateRuleConfig(c).ok, `${type} should be accepted in the rules`);
+  }
+  const c = JSON.parse(JSON.stringify(config)); c.documents.required = ['passport'];
+  assert.ok(!validateRuleConfig(c).ok);
 });

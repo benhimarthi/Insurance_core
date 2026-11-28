@@ -7,7 +7,7 @@ const { createTenantLoader } = require('../modules/tenants');
 const { createWaSenderChannel } = require('../channels/whatsapp');
 const { createGemini } = require('../adapters/gemini');
 const { createLlmExtractor, createLlmAssistant } = require('../modules/conversation');
-const { createLlmDocumentProcessor } = require('../adapters/documentProcessor');
+const { createVisionDocumentReader } = require('../modules/documents');
 const { createDemoGateway } = require('../modules/payment');
 const { createFirestorePolicyRegistry } = require('../modules/policy');
 const { createFirebaseStorage } = require('../adapters/storage');
@@ -33,7 +33,7 @@ function buildProductionApp({ db, bucket, env, paymentAdapter, authAdmin, authMo
     channel: createWaSenderChannel({ apiKey: env.wasenderApiKey, webhookSecret: env.wasenderWebhookSecret }),
     extractor: createLlmExtractor({ callModel: gemini.callText }),
     assistant: createLlmAssistant({ callModel: gemini.callText }),
-    documentProcessor: createLlmDocumentProcessor({ callModel: gemini.callVision }),
+    documentReader: createVisionDocumentReader({ callModel: gemini.callVision }),
     paymentAdapter: payment,
     policyAdmin: createFirestorePolicyRegistry(db),
     storage: createFirebaseStorage(bucket),

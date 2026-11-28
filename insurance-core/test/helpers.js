@@ -5,8 +5,8 @@ const { makeFlow, createMockExtractor, PAY } = require('../src/modules/conversat
 const { createPaymentModule } = require('../src/modules/payment');
 const { createPolicyModule, createMemoryPolicyRegistry, isApprovedForIssuance } = require('../src/modules/policy');
 const { createMemoryStorage } = require('../src/adapters/storage');
-const { legacyConversationPorts } = require('../src/server/conversationPorts');
-const { createMockDocumentProcessor } = require('../src/adapters/documentProcessor');
+const { evaluateCase } = require('../src/modules/underwriting');
+const { createDocumentsModule, createDemoDocumentReader } = require('../src/modules/documents');
 const { newCase } = require('../src/shared/cases');
 
 const NOW = new Date('2026-11-21T10:00:00Z'); // fixed clock: dates in fixtures stay valid
@@ -20,17 +20,22 @@ const FRENCH_ANSWERS = [
 /** Attachment message: doc('demo_id_ok', 'demo_registration_ok') */
 const doc = (...names) => ({ attachments: names.map((demoFixture) => ({ demoFixture })) });
 
+/** The ports the conversation module asks for, from the real modules (demo document reader by default). */
+function conversationPorts({ documentReader = createDemoDocumentReader(), payments = null } = {}) {
+  return { underwriting: { evaluate: evaluateCase }, documents: createDocumentsModule({ reader: documentReader, logger: { error() {} } }), payments };
+}
+
 /** Plays a conversation. Items are strings or { text?, attachments? }. */
 async function converse(items, {
   extractor = createMockExtractor(),
-  documentProcessor = createMockDocumentProcessor(),
+  documentReader = createDemoDocumentReader(),
   cfg = config,
   paymentAdapter,
   start,
 } = {}) {
   let caseDoc = start || newCase({ id: 'case-1', tenantId: 'demo-insurer', channel: 'whatsapp', customerId: 'cust-1' });
   const payments = paymentAdapter ? paymentKit({ gateway: paymentAdapter }) : null;
-  const flow = makeFlow({ extractor, ...legacyConversationPorts({ documentProcessor, payments }) });
+  const flow = makeFlow({ extractor, ...conversationPorts({ documentReader, payments }) });
   const replies = [];
   const events = [];
   for (const item of items) {
@@ -57,4 +62,4 @@ function paymentKit({ gateway, registry = createMemoryPolicyRegistry(), storage 
   });
 }
 
-module.exports = { config, NOW, FRENCH_ANSWERS, doc, converse, paymentKit };
+module.exports = { config, NOW, FRENCH_ANSWERS, doc, converse, paymentKit, conversationPorts };

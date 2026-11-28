@@ -21,7 +21,6 @@ const { createMockExtractor, createLlmExtractor } = require('./infrastructure/ex
 const { createLlmAssistant } = require('./infrastructure/llmAssistant');
 const { QUESTIONS, assertQuestionsCoverConfig } = require('./domain/questions');
 const { MESSAGES, DOC, PAY, t, quoteMessage } = require('./domain/messages');
-const nlu = require('./domain/nlu');
 
 /**
  * Ports (application/ports.js): extractor, assistant (optional), underwriting, documents, payments (optional), store,
@@ -57,5 +56,4 @@ module.exports = {
   createMockExtractor, createLlmExtractor, createLlmAssistant,
   QUESTIONS, assertQuestionsCoverConfig,
   MESSAGES, DOC, PAY, t, quoteMessage,               // customer-facing texts (payment and policy use PAY)
-  nlu,                                               // text helpers (documents use tokenize)
 };

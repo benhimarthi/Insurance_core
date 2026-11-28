@@ -4,10 +4,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { makeFlow, createMockExtractor, createLlmAssistant } = require('../src/modules/conversation');
-const { legacyConversationPorts } = require('../src/server/conversationPorts');
-const { createMockDocumentProcessor } = require('../src/adapters/documentProcessor');
 const { newCase } = require('../src/shared/cases');
-const { config, NOW, FRENCH_ANSWERS, doc } = require('./helpers');
+const { config, NOW, FRENCH_ANSWERS, doc, conversationPorts } = require('./helpers');
 
 /** An assistant that replies what the test scripts, and records what it was asked. */
 function scriptedAssistant(script) {
@@ -24,7 +22,7 @@ function scriptedAssistant(script) {
 }
 
 async function play(items, assistant) {
-  const flow = makeFlow({ extractor: createMockExtractor(), assistant, ...legacyConversationPorts({ documentProcessor: createMockDocumentProcessor() }) });
+  const flow = makeFlow({ extractor: createMockExtractor(), assistant, ...conversationPorts() });
   let caseDoc = newCase({ id: 'case-1', tenantId: 'demo-insurer', channel: 'web', customerId: 'cust-1' });
   const turns = [];
   for (const item of items) {

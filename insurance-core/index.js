@@ -33,15 +33,14 @@ const { resolveEnabledModules } = require('./src/server/enabledModules');
 const { createAuthModule } = require('./src/modules/auth');
 const { createTenantsModule, createTenantLoader } = require('./src/modules/tenants');
 const { createConversationModule, createConversationCleanup, createFirestoreRateLimiter, createLlmExtractor, createLlmAssistant } = require('./src/modules/conversation');
-const { legacyConversationPorts } = require('./src/server/conversationPorts');
-const { createUnderwritingModule } = require('./src/modules/underwriting');
+const { createDocumentsModule, createVisionDocumentReader, createDemoDocumentReader } = require('./src/modules/documents');
+const { createUnderwritingModule, evaluateCase } = require('./src/modules/underwriting');
 const { createPaymentModule, createDemoGateway, demoCheckoutForDemoInsurers } = require('./src/modules/payment');
 const { createPolicyModule, createFirestorePolicyRegistry, isApprovedForIssuance } = require('./src/modules/policy');
 const { createVerificationModule, createVerifier } = require('./src/modules/verification');
 const { announceDecision, policyResentMessage, PAY } = require('./src/modules/conversation');
 const { createRepository } = require('./src/server/repository');
 const { createGemini } = require('./src/adapters/gemini');
-const { createLlmDocumentProcessor, createMockDocumentProcessor } = require('./src/adapters/documentProcessor');
 const { createFirebaseStorage } = require('./src/adapters/storage');
 const { AppError } = require('./src/server/util');
 
@@ -176,15 +175,15 @@ function getConversationModule() {
   if (!conversationModule) {
     const db = firestore();
     const gemini = createGemini({ apiKey: SECRET.GEMINI_API_KEY.value(), model: GEMINI_MODEL.value() });
-    const llmDocuments = createLlmDocumentProcessor({ callModel: gemini.callVision });
-    const demoDocuments = createMockDocumentProcessor(); // demo insurers only: the chat page's sample documents
     conversationModule = createConversationModule({
       extractor: createLlmExtractor({ callModel: gemini.callText }),
       assistant: createLlmAssistant({ callModel: gemini.callText }), // answers questions, redirects off-topic messages
-      ...legacyConversationPorts({
-        documentProcessor: { process: (args) => (args.attachment.demoFixture ? demoDocuments : llmDocuments).process(args) },
-        payments: moduleEnabled('payment') ? getPaymentModule() : null, // links; null for insurers without a provider
+      underwriting: { evaluate: evaluateCase }, // the rules engine
+      documents: createDocumentsModule({
+        reader: createVisionDocumentReader({ callModel: gemini.callVision }),
+        demoReader: createDemoDocumentReader(), // the chat page's sample documents; demo insurers only (the conversation drops demoFixture otherwise)
       }),
+      payments: moduleEnabled('payment') ? getPaymentModule() : null, // links; null for insurers without a provider
       store: createRepository(db),
       uploads: createFirebaseStorage(bucket()),
       tenants: { load: createTenantLoader({ db, localDir: null }) },

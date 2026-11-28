@@ -11,15 +11,13 @@ For building the user interfaces, see the [frontend blueprint](docs/frontend-blu
 ## Layout
 | Path | Role |
 |---|---|
-| `src/rules`, `config/tenants/*` | Rules engine; all insurer logic is in the tenant JSON |
-| `src/conversation` | Chat flow (fr / en / darija), question catalogue, messages |
-| `src/documents`, `src/adapters/documentProcessor.js` | ID and registration checks, cross-checks |
-| `src/policy`, `src/payment` | Quote to payment to policy PDF; webhook signature verification |
-| `src/verification` | QR verification links: unguessable codes, public read-only view |
+| `config/tenants/*` | The demo insurer's rules JSON (the template for new insurers); all insurer logic is in it |
 | `src/modules/auth` | Auth module (clean architecture): roles, permissions, invitations, member management, audit of access changes |
 | `src/modules/conversation` | Conversation module: chat flow, questions, AI extractor, receiving messages, web chat (`webchat` function) |
 | `src/modules/underwriting` | Underwriting module: rules engine, review queue, cases, decisions, messages to customers (`underwriting` function) |
+| `src/modules/documents` | Documents module: which documents an insurer asks for, reading them (Gemini vision; demo fixtures for demo insurers), acceptance, cross-checks with the answers |
 | `src/modules/payment`, `src/modules/policy` | Payment links, provider webhooks, demo checkout; policy issuance, numbering, PDF |
+| `src/modules/verification` | QR verification links: unguessable codes, public read-only view (`verify` function) |
 | `src/modules/tenants` | Tenants module: insurers (create, rename, suspend), their rules JSON (validated, versioned, restorable), the tenant loader |
 | `src/shared` | Shared kernel: errors, identifier formats, hashing helpers |
 | `src/server` | Framework-agnostic handlers, Firestore repository, outbox (not yet split into modules) |
