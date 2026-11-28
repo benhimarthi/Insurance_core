@@ -125,6 +125,35 @@ function createRepository(db, { now = () => new Date() } = {}) {
       await db.doc(`outbox/${id}`).set(stripUndefined(patch), { merge: true });
     },
 
+    /** WhatsApp: a customer's messages still waiting (held outside the 24 h window, or pending), oldest first; held ones become pending. */
+    async takeWaitingOutbox(tenantId, customerId) {
+      const of = async (status) => (await db.collection('outbox').where('tenantId', '==', tenantId).where('customerId', '==', customerId)
+        .where('status', '==', status).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+      const held = await of('held');
+      const nowIso = now().toISOString();
+      for (const e of held) await this.markOutbox(e.id, { status: 'pending', nextAttemptAt: nowIso });
+      const pending = await of('pending');
+      const ids = new Set(held.map((e) => e.id));
+      return [...held.map((e) => ({ ...e, status: 'pending', nextAttemptAt: nowIso })), ...pending.filter((e) => !ids.has(e.id))].sort(byCreation);
+    },
+
+    async hasHeldOutbox(tenantId, customerId) {
+      const snap = await db.collection('outbox').where('tenantId', '==', tenantId).where('customerId', '==', customerId)
+        .where('status', '==', 'held').limit(1).get();
+      return !snap.empty;
+    },
+
+    /** The port the WhatsApp module asks for. */
+    whatsappOutbox() {
+      return {
+        listDue: (limit) => this.listDueOutbox(limit),
+        mark: (id, patch) => this.markOutbox(id, patch),
+        takeWaiting: (t, c) => this.takeWaitingOutbox(t, c),
+        hasHeld: (t, c) => this.hasHeldOutbox(t, c),
+        getCustomer: (t, c) => this.getCustomer(t, c),
+      };
+    },
+
     /** Cases of one insurer, last updated first (optionally one status: index status + updatedAt). */
     async listCases(tenantId, { status, limit = 100 } = {}) {
       let q = db.collection(`tenants/${tenantId}/cases`);

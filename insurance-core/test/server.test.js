@@ -99,7 +99,7 @@ test('a failed send does not fail the request; the retry job delivers in order',
 
   env.clock.now = new Date(env.clock.now.getTime() + 5 * 60 * 1000);
   const stats = await env.app.retryOutbox();
-  assert.deepStrictEqual(stats, { sent: 2, failed: 0 });
+  assert.deepStrictEqual(stats, { sent: 2, failed: 0, held: 0 });
   assert.match(env.channel.texts()[0], /Bonjour !/);   // intro first
   assert.match(env.channel.texts()[1], /Quel âge/);    // then the question
 });

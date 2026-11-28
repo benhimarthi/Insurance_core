@@ -5,12 +5,13 @@ const { createUnderwritingModule, evaluateCase } = require('../modules/underwrit
 const { createPolicyModule, isApprovedForIssuance } = require('../modules/policy');
 const { createPaymentModule } = require('../modules/payment');
 const { createDocumentsModule } = require('../modules/documents');
-const { deliverOutbox } = require('./outbox');
+const { createWhatsAppModule, createProviders } = require('../modules/whatsapp');
 const { createVerificationModule } = require('../modules/verification');
 
 /**
- * Framework-agnostic handlers. index.js adapts Express requests to these plain inputs, and the
- * tests call them directly. Every handler returns { status, body | html, headers? } or throws AppError.
+ * Every module wired together, in memory or over the given stores: what the tests (and local demos)
+ * run. Production wires the same modules in index.js, one Cloud Function per module.
+ * Every handler returns { status, body | html, headers? } or throws AppError.
  *
  * Reliability rules:
  *   - every inbound message and payment event is deduplicated (providers redeliver)
@@ -24,12 +25,22 @@ const { createVerificationModule } = require('../modules/verification');
  */
 
 function buildApp({
-  repo, loadTenant, channel, extractor, assistant = null, documentReader, demoDocumentReader = null, paymentAdapter, policyAdmin, storage,
-  paymentSecret, pepper, authService, demoPay = null, verifier = null, now = () => new Date(), logger = console,
+  repo, loadTenant, whatsappSettings, whatsappProvider = null, extractor, assistant = null, documentReader, demoDocumentReader = null,
+  paymentAdapter, policyAdmin, storage, paymentSecret, pepper, authService, demoPay = null, verifier = null,
+  now = () => new Date(), logger = console,
 }) {
+  // WhatsApp: settings per insurer; whatsappProvider (tests) stands in for every real provider.
+  const providers = createProviders(whatsappProvider ? { factories: { wasender: () => whatsappProvider, cloud_api: () => whatsappProvider } } : {});
+  let conversation = null; // set below: the WhatsApp module hands messages to it
+  const whatsapp = createWhatsAppModule({
+    settingsStore: whatsappSettings, providers, outbox: repo.whatsappOutbox(), files: storage,
+    tenants: { load: loadTenant }, conversation: { receive: (args) => conversation.handleInbound(args) },
+    authorize: ({ caller, ...rest }) => authService.authorize({ auth: caller, ...rest }),
+    webhookBaseUrl: 'https://example.test/api/whatsapp', now, logger,
+  });
   async function deliver(outbox) {
     try {
-      await deliverOutbox({ repo, channel, storage, entries: outbox, now, logger });
+      await whatsapp.deliver(outbox);
     } catch (err) {
       logger.error(`inline outbox delivery failed: ${err.message}`); // the retry job will pick them up
     }
@@ -51,7 +62,7 @@ function buildApp({
   });
 
   // Conversation module: receiving messages from any channel, and the web chat.
-  const conversation = createConversationModule({
+  conversation = createConversationModule({
     extractor,
     assistant,
     underwriting: { evaluate: evaluateCase },
@@ -60,32 +71,14 @@ function buildApp({
     store: repo,
     uploads: storage,
     tenants: { load: loadTenant },
-    delivery: { send: deliver, downloadMedia: (att) => channel.downloadMedia(att) },
     pepper,
     now,
     logger,
   });
-  const processInbound = conversation.handleInbound;
 
   // ---------- WhatsApp ----------
 
-  async function handleWhatsAppWebhook({ tenantId, headers, body }) {
-    const loaded = await loadTenant(tenantId);
-    if (!loaded) return { status: 404, body: { error: 'unknown_tenant' } };
-    if (!channel.verifyRequest(headers || {})) return { status: 401, body: { error: 'bad_signature' } };
-
-    let failed = false;
-    for (const inbound of channel.parseInbound(body)) {
-      try {
-        await processInbound({ tenantId, ...loaded, inbound: { ...inbound, channel: 'whatsapp' } });
-      } catch (err) {
-        failed = true;
-        logger.error(`inbound ${inbound.messageId} failed: ${err.message}`);
-      }
-    }
-    // A 500 makes the provider retry; messages already committed are deduplicated on retry.
-    return { status: failed ? 500 : 200, body: { ok: !failed } };
-  }
+  const handleWhatsAppWebhook = ({ tenantId, headers, body, rawBody = null, method = 'POST', query = {} }) => whatsapp.handleWebhook({ method, tenantId, headers, rawBody, body, query });
 
   // ---------- Web chat: the conversation module ----------
 
@@ -129,12 +122,9 @@ function buildApp({
 
   // ---------- Scheduled retry ----------
 
-  async function retryOutbox() {
-    const due = await repo.listDueOutbox(50);
-    return deliverOutbox({ repo, channel, storage, entries: due, now, logger });
-  }
+  const retryOutbox = () => whatsapp.retryDue(50);
 
-  return { handleWhatsAppWebhook, handleWebChat, handlePaymentWebhook, handleUnderwriterDecision, handleUnderwriting: underwriting.handle, handleMembers: (args) => authService.handle(args), handleDemoPay, handleVerify, retryOutbox };
+  return { handleWhatsAppWebhook, handleWebChat, handlePaymentWebhook, handleUnderwriterDecision, handleUnderwriting: underwriting.handle, handleMembers: (args) => authService.handle(args), handleDemoPay, handleVerify, retryOutbox, handleWhatsApp: whatsapp.handle };
 }
 
 module.exports = { buildApp };

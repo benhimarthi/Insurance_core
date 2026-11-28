@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
 const { FakeFirestore } = require('./fakeFirestore');
-const { createWaSenderChannel } = require('../src/channels/whatsapp');
+const { createWaSenderAdapter } = require('../src/modules/whatsapp');
 const { createGemini } = require('../src/adapters/gemini');
 const { createLlmExtractor } = require('../src/modules/conversation');
 const { createDocumentsModule, createVisionDocumentReader } = require('../src/modules/documents');
@@ -14,7 +14,7 @@ const { createFirebaseStorage } = require('../src/adapters/storage');
 const { stripUndefined, customerKey, safeEqual } = require('../src/server/util');
 const config = require('../config/tenants/demo-insurer/motor.json');
 
-// ---------- WaSender channel ----------
+// ---------- WaSender adapter (WhatsApp module) ----------
 
 const received = (over = {}) => ({
   event: 'messages.received',
@@ -22,15 +22,15 @@ const received = (over = {}) => ({
 });
 
 test('WaSender: webhook secret check is constant-time and strict', () => {
-  const ch = createWaSenderChannel({ apiKey: 'k', webhookSecret: 's3cret' });
-  assert.strictEqual(ch.verifyRequest({ 'x-webhook-signature': 's3cret' }), true);
-  assert.strictEqual(ch.verifyRequest({ 'x-webhook-signature': 's3cre' }), false);
-  assert.strictEqual(ch.verifyRequest({}), false);
-  assert.strictEqual(createWaSenderChannel({ apiKey: 'k', webhookSecret: '' }).verifyRequest({ 'x-webhook-signature': '' }), false);
+  const ch = createWaSenderAdapter({ apiKey: 'k', webhookSecret: 's3cret' });
+  assert.strictEqual(ch.verifyRequest({ headers: { 'x-webhook-signature': 's3cret' } }), true);
+  assert.strictEqual(ch.verifyRequest({ headers: { 'x-webhook-signature': 's3cre' } }), false);
+  assert.strictEqual(ch.verifyRequest({ headers: {} }), false);
+  assert.strictEqual(createWaSenderAdapter({ apiKey: 'k', webhookSecret: '' }).verifyRequest({ headers: { 'x-webhook-signature': '' } }), false);
 });
 
 test('WaSender: parses text messages, ignores echoes and other events', () => {
-  const ch = createWaSenderChannel({ apiKey: 'k', webhookSecret: 's' });
+  const ch = createWaSenderAdapter({ apiKey: 'k', webhookSecret: 's' });
   assert.deepStrictEqual(ch.parseInbound(received()), [{ messageId: 'ABC123', from: '+212600000001', text: 'Bonjour', attachments: [] }]);
   assert.deepStrictEqual(ch.parseInbound({ event: 'message.sent', data: {} }), []);
   assert.deepStrictEqual(ch.parseInbound(received({ key: { id: 'X', cleanedSenderPn: '2126', fromMe: true } })), []);
@@ -43,13 +43,13 @@ test('WaSender: parses text messages, ignores echoes and other events', () => {
 test('WaSender: sendText posts to /send-message with the bearer key; HTTP errors throw', async () => {
   const calls = [];
   const ok = async (url, init) => { calls.push({ url, init }); return { ok: true, json: async () => ({ success: true }) }; };
-  const ch = createWaSenderChannel({ apiKey: 'KEY', webhookSecret: 's', fetchImpl: ok });
+  const ch = createWaSenderAdapter({ apiKey: 'KEY', webhookSecret: 's', fetchImpl: ok });
   await ch.sendText('+212600000001', 'Salut');
   assert.strictEqual(calls[0].url, 'https://www.wasenderapi.com/api/send-message');
   assert.strictEqual(calls[0].init.headers.authorization, 'Bearer KEY');
   assert.deepStrictEqual(JSON.parse(calls[0].init.body), { to: '+212600000001', text: 'Salut' });
 
-  const bad = createWaSenderChannel({ apiKey: 'k', webhookSecret: 's', fetchImpl: async () => ({ ok: false, status: 429 }) });
+  const bad = createWaSenderAdapter({ apiKey: 'k', webhookSecret: 's', fetchImpl: async () => ({ ok: false, status: 429 }) });
   await assert.rejects(bad.sendText('+1', 'x'), /HTTP 429/);
 });
 
@@ -174,7 +174,7 @@ try { require.resolve('firebase-functions/v2/https'); require.resolve('firebase-
 
 test('index.js loads and exports the expected functions', { skip: !hasFirebase }, () => {
   const exported = Object.keys(require('../index.js')).sort();
-  assert.deepStrictEqual(exported, ['conversationCleanup', 'demoPay', 'members', 'paymentWebhook', 'retryOutbox', 'tenants', 'underwriting', 'verify', 'webchat', 'whatsappWebhook']);
+  assert.deepStrictEqual(exported, ['conversationCleanup', 'demoPay', 'members', 'paymentWebhook', 'tenants', 'underwriting', 'verify', 'webchat', 'whatsapp', 'whatsappDelivery', 'whatsappWebhook']);
 });
 
 test('index.js defines only the enabled modules (ENABLED_MODULES), so missing secrets of others do not block a deploy', { skip: !hasFirebase }, () => {
@@ -188,13 +188,13 @@ test('index.js defines only the enabled modules (ENABLED_MODULES), so missing se
     }
   };
   assert.deepStrictEqual(load('auth'), ['members']);
-  assert.deepStrictEqual(load('app'), ['retryOutbox', 'whatsappWebhook']);
+  assert.deepStrictEqual(load('whatsapp'), ['whatsapp', 'whatsappDelivery', 'whatsappWebhook']);
   assert.deepStrictEqual(load('verification'), ['verify']);
   assert.deepStrictEqual(load('payment'), ['demoPay', 'paymentWebhook']);
   assert.deepStrictEqual(load('underwriting'), ['underwriting']);
   assert.deepStrictEqual(load('auth,tenants,conversation'), ['conversationCleanup', 'members', 'tenants', 'webchat']);
   assert.deepStrictEqual(load('auth,tenants'), ['members', 'tenants']);
-  assert.strictEqual(load('auth, tenants, conversation, underwriting, payment, verification, app').length, 10);
+  assert.strictEqual(load('auth, tenants, conversation, underwriting, payment, verification, whatsapp').length, 11);
 });
 
 test('enabled modules: from the environment, else from .env.<project> (as during the CLI analysis), else all', () => {

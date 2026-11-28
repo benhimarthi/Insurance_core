@@ -147,3 +147,9 @@ ol.timeline li { margin: 3px 0; }
   .cases:not(.has-selection) .case-detail { display: none; }
   .case .back { display: inline-block; }
 }
+/* ---------- WhatsApp panel (platform team) ---------- */
+.small { font-size: .875rem; }
+section.whatsapp .secret { margin-top: 12px; }
+section.whatsapp .secret code { word-break: break-all; }
+form.wa-test { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+form.wa-test h3 { margin: 0 0 4px; font-size: 1rem; }

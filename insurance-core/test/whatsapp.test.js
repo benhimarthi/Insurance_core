@@ -1,0 +1,224 @@
+'use strict';
+
+/** The WhatsApp module: settings per insurer, the webhook, delivery, Meta's 24 h window, both providers. */
+const test = require('node:test');
+const assert = require('node:assert');
+const crypto = require('crypto');
+const { makeEnv, referredCase, TENANT, WH_SECRET } = require('./serverHelpers');
+const { FakeFirestore } = require('./fakeFirestore');
+const {
+  createCipher, createFirestoreSettingsStore, createCloudApiAdapter, validateSettings,
+} = require('../src/modules/whatsapp');
+
+const KEY = crypto.randomBytes(32).toString('base64');
+const code = (p) => p.then(() => assert.fail('should have thrown'), (e) => e.message);
+const HOUR = 3600 * 1000;
+
+// ---------- settings ----------
+
+test('settings: platform team only, with a reason; keys are write-only (hints only), validation reports paths', async () => {
+  const env = makeEnv();
+  const plat = env.user('plat', { platformRole: 'platform_admin' });
+  env.seedMember(TENANT, 'admin-1', 'tenant_admin');
+  const call = (auth, data) => env.app.handleWhatsApp({ auth, data: { tenantId: TENANT, ...data } });
+
+  assert.strictEqual(await code(call(env.user('admin-1'), { action: 'get' })), 'FORBIDDEN');
+  assert.strictEqual(await code(call(plat, { action: 'get' })), 'REASON_REQUIRED');
+
+  const bad = await call(plat, { action: 'configure', reason: 'connect number', settings: { provider: 'cloud_api', displayNumber: '0600' }, credentials: { accessToken: 'short' } })
+    .catch((e) => e);
+  assert.strictEqual(bad.message, 'WHATSAPP_INVALID');
+  const paths = bad.details.errors.map((e) => e.path);
+  for (const p of ['displayNumber', 'phoneNumberId', 'credentials.accessToken', 'credentials.appSecret', 'credentials.verifyToken']) assert.ok(paths.includes(p), p);
+
+  const view = await call(plat, {
+    action: 'configure', reason: 'connect Meta number',
+    settings: { provider: 'cloud_api', enabled: true, displayNumber: '+212600000099', phoneNumberId: '1234567890', template: { name: 'reprise_conversation', language: 'fr' } },
+    credentials: { accessToken: 'EAAG-secret-token-1234', appSecret: 'app-secret-5678', verifyToken: 'verify-token-9012' },
+  });
+  assert.strictEqual(view.provider, 'cloud_api');
+  assert.deepStrictEqual(view.credentialHints, { accessToken: '…1234', appSecret: '…5678', verifyToken: '…9012' });
+  assert.strictEqual(view.webhookUrl, `https://example.test/api/whatsapp/${TENANT}`);
+  assert.doesNotMatch(JSON.stringify(view), /secret-token|app-secret-5678|verify-token-9012/);
+
+  // same provider: keys not given are kept
+  const renamed = await call(plat, { action: 'configure', reason: 'new display number', settings: { provider: 'cloud_api', enabled: true, displayNumber: '+212600000098', phoneNumberId: '1234567890' } });
+  assert.strictEqual(renamed.credentialHints.appSecret, '…5678');
+  // another provider: all of its keys are required
+  assert.strictEqual(await code(call(plat, { action: 'configure', reason: 'back to WaSender', settings: { provider: 'wasender' } })), 'WHATSAPP_INVALID');
+
+  const off = await call(plat, { action: 'setEnabled', reason: 'pause the number', enabled: false });
+  assert.strictEqual(off.enabled, false);
+  assert.ok(env.whatsappSettings.events.every((e) => e.reason && !JSON.stringify(e).includes('secret-token')));
+});
+
+test('settings: a test message goes through the insurer\'s provider; provider errors are reported', async () => {
+  const env = makeEnv();
+  const plat = env.user('plat', { platformRole: 'platform_admin' });
+  const call = (data) => env.app.handleWhatsApp({ auth: plat, data: { tenantId: TENANT, reason: 'check the connection', ...data } });
+  assert.strictEqual(await code(call({ action: 'sendTest', to: '0600' })), 'WHATSAPP_BAD_NUMBER');
+  assert.deepStrictEqual(await call({ action: 'sendTest', to: '+212600000123' }), { ok: true });
+  assert.match(env.channel.sent.at(-1).text, /Test WhatsApp · Assurance Démo/);
+  env.channel.failNext = 1;
+  const err = await call({ action: 'sendTest', to: '+212600000123' }).catch((e) => e);
+  assert.strictEqual(err.message, 'WHATSAPP_SEND_FAILED');
+});
+
+test('settings validation: providers and formats', () => {
+  assert.ok(validateSettings({ provider: 'wasender', enabled: true }).ok);
+  assert.ok(!validateSettings({ provider: 'telegram' }).ok);
+  assert.ok(!validateSettings({ provider: 'cloud_api', phoneNumberId: '12', template: { name: 'Bad Name', language: 'french' } }).ok);
+});
+
+test('keys at rest: encrypted per insurer, a copied blob does not decrypt elsewhere, a bad master key is refused', async () => {
+  assert.throws(() => createCipher('c2hvcnQ='), /32 random bytes/);
+  const cipher = createCipher(KEY);
+  const blob = cipher.encrypt({ apiKey: 'k-123456789' }, 'acme');
+  assert.deepStrictEqual(cipher.decrypt(blob, 'acme'), { apiKey: 'k-123456789' });
+  assert.throws(() => cipher.decrypt(blob, 'other'));
+
+  const db = new FakeFirestore();
+  const store = createFirestoreSettingsStore({ db, cipher });
+  await store.save('acme', { settings: { provider: 'wasender', enabled: true }, credentials: { apiKey: 'wasender-key-abcd', webhookSecret: 'hook-secret-efgh' }, replaceCredentials: true, actor: { uid: 'plat', email: 'p@x' }, role: 'platform_admin', reason: 'connect' });
+  const raw = JSON.stringify(db.docs.get('tenants/acme/channels/whatsapp'));
+  assert.doesNotMatch(raw, /wasender-key-abcd|hook-secret-efgh/);
+  assert.match(raw, /…abcd/);
+  assert.strictEqual((await store.get('acme')).credentials.apiKey, 'wasender-key-abcd');
+  const audit = db.list('tenants/acme/adminEvents');
+  assert.deepStrictEqual([audit[0].type, audit[0].reason, audit[0].keysChanged], ['whatsapp_settings_changed', 'connect', ['apiKey', 'webhookSecret']]);
+});
+
+// ---------- webhook ----------
+
+test('webhook: insurer without WhatsApp, Meta subscription check, signature', async () => {
+  const env = makeEnv();
+  const plat = env.user('plat', { platformRole: 'platform_admin' });
+  await env.app.handleWhatsApp({ auth: plat, data: { tenantId: TENANT, action: 'setEnabled', reason: 'pause number', enabled: false } });
+  assert.deepStrictEqual((await env.say('Bonjour')).body, { error: 'whatsapp_not_enabled' });
+  await env.app.handleWhatsApp({ auth: plat, data: { tenantId: TENANT, action: 'setEnabled', reason: 'resume number', enabled: true } });
+
+  const get = (q) => env.app.handleWhatsAppWebhook({ tenantId: TENANT, method: 'GET', query: q });
+  assert.deepStrictEqual(await get({ 'hub.mode': 'subscribe', 'hub.verify_token': WH_SECRET, 'hub.challenge': '987' }), { status: 200, text: '987' });
+  assert.strictEqual((await get({ 'hub.verify_token': 'nope', 'hub.challenge': '987' })).status, 403);
+  assert.strictEqual((await env.app.handleWhatsAppWebhook({ tenantId: TENANT, method: 'PUT' })).status, 405);
+});
+
+test('webhook: a photo that cannot be downloaded is skipped, the message still succeeds', async () => {
+  const env = makeEnv();
+  env.channel.downloadMedia = async () => { throw new Error('media expired'); };
+  const res = await env.say('', { attachments: [{ mimeType: 'image/jpeg', filename: 'cin.jpg' }] });
+  assert.strictEqual(res.status, 200);
+});
+
+// ---------- Meta's 24 h window ----------
+
+test('24 h window (Cloud API): late messages are held, one template invites the customer, held messages go first when they reply', async () => {
+  const env = makeEnv();
+  const plat = env.user('plat', { platformRole: 'platform_admin' });
+  await env.app.handleWhatsApp({ auth: plat, data: {
+    tenantId: TENANT, action: 'configure', reason: 'move to Meta',
+    settings: { provider: 'cloud_api', enabled: true, phoneNumberId: '1234567890', template: { name: 'reprise_conversation', language: 'fr' } },
+    credentials: { accessToken: 'token-123456789', appSecret: 'appsecret-123456', verifyToken: WH_SECRET },
+  } });
+  env.channel.sendTemplate = async (to, t) => { env.channel.sent.push({ kind: 'template', to, ...t }); };
+
+  const c = await referredCase(env);                                   // the customer's last message: now
+  env.clock.now = new Date(env.clock.now.getTime() + 25 * HOUR);       // the underwriter decides the next day
+  const before = env.channel.sent.length;
+  await env.app.handleUnderwriting({ auth: env.underwriter(), data: { tenantId: TENANT, action: 'decide', caseId: c.id, decision: 'approve' } });
+  await env.app.handleUnderwriting({ auth: env.underwriter(), data: { tenantId: TENANT, action: 'message', caseId: c.id, text: 'Une question ? Répondez ici.' } });
+  const sentNow = env.channel.sent.slice(before);
+  assert.deepStrictEqual(sentNow.map((s) => s.kind), ['template'], 'only the template goes out');
+  assert.strictEqual(sentNow[0].name, 'reprise_conversation');
+  const held = env.db.list('outbox').filter((o) => o.status === 'held');
+  assert.strictEqual(held.length, 2);
+
+  // the retry job does not send them, and sends no second template
+  await env.app.retryOutbox();
+  assert.strictEqual(env.channel.sent.length, before + 1);
+
+  // the customer answers: the held messages first, in order, then the reply to "oui"
+  await env.say('oui');
+  const after = env.channel.texts().slice(-3);
+  assert.match(after[0], /accept|approuv|bonne nouvelle/i);
+  assert.strictEqual(after[1], 'Une question ? Répondez ici.');
+  assert.match(after[2], /réglez|paiement|lien/i);
+  assert.strictEqual(env.db.list('outbox').filter((o) => o.status === 'held').length, 0);
+});
+
+test('24 h window: the provider refusing a message (code 131047) holds it instead of retrying', async () => {
+  const env = makeEnv();
+  const c = await referredCase(env);
+  env.channel.windowClosedNext = 1;
+  await env.app.handleUnderwriting({ auth: env.underwriter(), data: { tenantId: TENANT, action: 'decide', caseId: c.id, decision: 'reject', note: 'x' } });
+  const entry = env.db.list('outbox').find((o) => o.status === 'held');
+  assert.ok(entry, 'held, not failed');
+  assert.strictEqual(entry.attempts, 0);
+});
+
+test('WaSender has no window: a decision days later is sent directly', async () => {
+  const env = makeEnv();
+  const c = await referredCase(env);
+  env.clock.now = new Date(env.clock.now.getTime() + 72 * HOUR);
+  const before = env.channel.texts().length;
+  await env.app.handleUnderwriting({ auth: env.underwriter(), data: { tenantId: TENANT, action: 'decide', caseId: c.id, decision: 'approve' } });
+  assert.strictEqual(env.channel.texts().length, before + 1);
+});
+
+// ---------- Cloud API adapter ----------
+
+const cloud = (fetchImpl) => createCloudApiAdapter({ accessToken: 'TOKEN', appSecret: 'APPSECRET', verifyToken: 'VT-123', phoneNumberId: '111', fetchImpl });
+
+test('Cloud API: signature over the raw body, subscription check', () => {
+  const a = cloud();
+  const raw = Buffer.from('{"object":"whatsapp_business_account"}');
+  const sig = `sha256=${crypto.createHmac('sha256', 'APPSECRET').update(raw).digest('hex')}`;
+  assert.strictEqual(a.verifyRequest({ headers: { 'x-hub-signature-256': sig }, rawBody: raw }), true);
+  assert.strictEqual(a.verifyRequest({ headers: { 'x-hub-signature-256': sig }, rawBody: Buffer.from('{}') }), false);
+  assert.strictEqual(a.verifyRequest({ headers: {}, rawBody: raw }), false);
+  assert.strictEqual(a.verifySubscription({ 'hub.mode': 'subscribe', 'hub.verify_token': 'VT-123', 'hub.challenge': '42' }), '42');
+  assert.strictEqual(a.verifySubscription({ 'hub.mode': 'subscribe', 'hub.verify_token': 'x', 'hub.challenge': '42' }), null);
+});
+
+test('Cloud API: messages parsed (text, photo, button), receipts and other numbers ignored', () => {
+  const a = cloud();
+  const value = (messages, phone = '111') => ({ field: 'messages', value: { metadata: { phone_number_id: phone }, messages } });
+  const body = { object: 'whatsapp_business_account', entry: [{ changes: [
+    value([{ id: 'wamid.1', from: '212600000001', type: 'text', text: { body: 'Bonjour' } },
+      { id: 'wamid.2', from: '212600000001', type: 'image', image: { id: '555', mime_type: 'image/jpeg', caption: 'ma cin' } },
+      { id: 'wamid.3', from: '212600000001', type: 'interactive', interactive: { button_reply: { title: 'oui' } } }]),
+    { field: 'messages', value: { metadata: { phone_number_id: '111' }, statuses: [{ id: 'wamid.0', status: 'read' }] } },
+    value([{ id: 'wamid.9', from: '212600000002', type: 'text', text: { body: 'other number' } }], '999'),
+  ] }] };
+  const got = a.parseInbound(body);
+  assert.deepStrictEqual(got.map((m) => [m.messageId, m.from, m.text]), [['wamid.1', '+212600000001', 'Bonjour'], ['wamid.2', '+212600000001', 'ma cin'], ['wamid.3', '+212600000001', 'oui']]);
+  assert.deepStrictEqual(got[1].attachments, [{ mimeType: 'image/jpeg', filename: null, ref: { mediaId: '555' } }]);
+  assert.deepStrictEqual(a.parseInbound({ object: 'page' }), []);
+});
+
+test('Cloud API: sending (text, document, template), the window error, media download with size limit', async () => {
+  const calls = [];
+  const a = cloud(async (url, init = {}) => {
+    calls.push({ url, init });
+    if (url.endsWith('/messages')) return { ok: true, json: async () => ({ messages: [{ id: 'wamid.x' }] }) };
+    if (url.endsWith('/555')) return { ok: true, json: async () => ({ url: 'https://lookaside.example/media?mid=555x', file_size: 10 }) };
+    return { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
+  });
+  await a.sendText('+212600000001', 'Salut');
+  assert.strictEqual(calls[0].url, 'https://graph.facebook.com/v21.0/111/messages');
+  assert.strictEqual(calls[0].init.headers.authorization, 'Bearer TOKEN');
+  assert.deepStrictEqual(JSON.parse(calls[0].init.body), { messaging_product: 'whatsapp', recipient_type: 'individual', to: '212600000001', type: 'text', text: { body: 'Salut', preview_url: true } });
+  await a.sendDocument('+212600000001', { url: 'https://s/p.pdf', filename: 'POL.pdf', caption: 'Votre contrat' });
+  assert.deepStrictEqual(JSON.parse(calls[1].init.body).document, { link: 'https://s/p.pdf', filename: 'POL.pdf', caption: 'Votre contrat' });
+  await a.sendTemplate('+212600000001', { name: 'reprise_conversation', language: 'fr' });
+  assert.deepStrictEqual(JSON.parse(calls[2].init.body).template, { name: 'reprise_conversation', language: { code: 'fr' } });
+  assert.deepStrictEqual([...await a.downloadMedia({ ref: { mediaId: '555' } })], [1, 2, 3]);
+  assert.strictEqual(calls[4].init.headers.authorization, 'Bearer TOKEN');
+
+  const closed = cloud(async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 131047, message: 'Re-engagement message' } }) }));
+  const err = await closed.sendText('+1', 'x').catch((e) => e);
+  assert.strictEqual(err.windowClosed, true);
+  const big = cloud(async (url) => (url.endsWith('/7') ? { ok: true, json: async () => ({ url: 'https://l/7', file_size: 50 * 1024 * 1024 }) } : { ok: true }));
+  await assert.rejects(big.downloadMedia({ ref: { mediaId: '7' } }), /too large/);
+  await assert.rejects(cloud().downloadMedia({ ref: { mediaId: '../x' } }), /bad media id/);
+});

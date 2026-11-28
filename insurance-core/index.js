@@ -1,17 +1,17 @@
 'use strict';
 
 /**
- * Firebase Cloud Functions (2nd gen) entry point. Thin on purpose: it only adapts HTTP to the
- * framework-agnostic handlers in src/server/app.js.
+ * Firebase Cloud Functions (2nd gen) entry point and composition root: it builds each module with its
+ * Firebase adapters and adapts HTTP and callables to them. One function (or a few) per module.
  *
  * Deploy:  firebase deploy --only functions,firestore
- * Params:  FIRESTORE_DATABASE_ID, GEMINI_MODEL, DEMO_PAYMENTS, DEMO_PAY_BASE_URL, USE_LOCAL_TENANTS, VERIFY_BASE_URL, REQUIRE_MFA
- * Modules: ENABLED_MODULES (auth, app or all) selects which functions are defined, see below
- * Secrets: WASENDER_API_KEY, WASENDER_WEBHOOK_SECRET, PAYMENT_WEBHOOK_SECRET, PHONE_PEPPER, GEMINI_API_KEY, VERIFY_SECRET
+ * Params:  FIRESTORE_DATABASE_ID, GEMINI_MODEL, DEMO_PAYMENTS, DEMO_PAY_BASE_URL, VERIFY_BASE_URL, REQUIRE_MFA, WHATSAPP_GRAPH_VERSION, ...
+ * Modules: ENABLED_MODULES selects which functions are defined, see below
+ * Secrets: GEMINI_API_KEY, PHONE_PEPPER, PAYMENT_WEBHOOK_SECRET, VERIFY_SECRET, WHATSAPP_SECRETS_KEY
  *          (firebase functions:secrets:set NAME)
  *
  * URLs after deploy (each demo tenant gets its own path):
- *   WhatsApp webhook   {whatsappWebhook URL}/{tenantId}
+ *   WhatsApp webhook   {whatsappWebhook URL}/{tenantId}          the URL given to WaSender / Meta (per insurer)
  *   Web chat           {webchat URL}/{tenantId}          POST JSON, see handleWebChat
  *   Payment webhook    {paymentWebhook URL}/{tenantId}
  *   Demo checkout      {demoPay URL}/{tenantId}/{paymentId}   (demo tenants only)
@@ -28,7 +28,6 @@ const { getFirestore } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 const { getAppCheck } = require('firebase-admin/app-check');
 
-const { buildProductionApp } = require('./src/server/production');
 const { resolveEnabledModules } = require('./src/server/enabledModules');
 const { createAuthModule } = require('./src/modules/auth');
 const { createTenantsModule, createTenantLoader } = require('./src/modules/tenants');
@@ -38,6 +37,7 @@ const { createUnderwritingModule, evaluateCase } = require('./src/modules/underw
 const { createPaymentModule, createDemoGateway, demoCheckoutForDemoInsurers } = require('./src/modules/payment');
 const { createPolicyModule, createFirestorePolicyRegistry, isApprovedForIssuance } = require('./src/modules/policy');
 const { createVerificationModule, createVerifier } = require('./src/modules/verification');
+const { createWhatsAppModule, createProviders, createCipher, createFirestoreSettingsStore } = require('./src/modules/whatsapp');
 const { announceDecision, policyResentMessage, PAY } = require('./src/modules/conversation');
 const { createRepository } = require('./src/server/repository');
 const { createGemini } = require('./src/adapters/gemini');
@@ -53,8 +53,8 @@ const REQUIRE_MFA = defineString('REQUIRE_MFA', { default: 'true' }); // needs I
  * Which modules this deployment defines functions for, from ENABLED_MODULES (comma separated, in
  * .env.<project>): `auth`, `tenants`, `conversation` (web chat), `underwriting` (review queue, decisions),
  * `payment` (provider webhook, demo checkout; issues policies through the policy module),
- * `verification` (the public page behind each policy's QR code),
- * `app` (everything not yet split into modules: WhatsApp), or `all` (the default).
+ * `verification` (the public page behind each policy's QR code), `whatsapp` (the WhatsApp channel of
+ * every insurer: webhook, delivery job, settings callable), or `all` (the default).
  * See src/server/enabledModules.js for why it also reads the .env file itself.
  * The Firebase CLI checks every secret index.js declares, even with `--only functions:<name>`, so a
  * module whose secrets do not exist yet must not be defined at all.
@@ -68,7 +68,8 @@ const SECRETS_OF = {
   conversation: ['GEMINI_API_KEY', 'PHONE_PEPPER'],
   payment: ['PAYMENT_WEBHOOK_SECRET'],
   verification: ['VERIFY_SECRET'],
-  app: ['WASENDER_API_KEY', 'WASENDER_WEBHOOK_SECRET', 'PAYMENT_WEBHOOK_SECRET', 'PHONE_PEPPER', 'GEMINI_API_KEY', 'VERIFY_SECRET'],
+  // the webhook runs the conversation (Gemini, phone pepper); the key decrypts each insurer's provider keys
+  whatsapp: ['WHATSAPP_SECRETS_KEY', 'GEMINI_API_KEY', 'PHONE_PEPPER'],
 };
 const SECRET = {};
 for (const [mod, names] of Object.entries(SECRETS_OF)) {
@@ -76,30 +77,27 @@ for (const [mod, names] of Object.entries(SECRETS_OF)) {
   for (const name of names) if (!SECRET[name]) SECRET[name] = defineSecret(name);
 }
 const secretsOf = (mod) => SECRETS_OF[mod].map((name) => SECRET[name]);
-const SECRETS = moduleEnabled('app') ? secretsOf('app') : [];
+/** Functions that send WhatsApp messages right away (decisions, payment confirmations) decrypt the insurer's keys. */
+const whatsappKey = () => (moduleEnabled('whatsapp') ? [SECRET.WHATSAPP_SECRETS_KEY] : []);
 
 // Params, declared only when a module that uses them is enabled, like secrets (in a non-interactive
 // deploy the CLI wants a value in .env.<project> for every declared param).
-const GEMINI_MODEL = moduleEnabled('conversation') || moduleEnabled('app') ? defineString('GEMINI_MODEL', { default: 'gemini-2.5-flash' }) : null;
+const CONVERSATION_RUNS = ['conversation', 'whatsapp'].some(moduleEnabled); // the WhatsApp webhook runs the conversation too
+const GEMINI_MODEL = CONVERSATION_RUNS ? defineString('GEMINI_MODEL', { default: 'gemini-2.5-flash' }) : null;
 // Cloud Storage bucket for customer documents and policies. Named explicitly: the "default bucket" the
 // runtime guesses can be the legacy <project>.appspot.com while new projects use <project>.firebasestorage.app.
-const STORAGE_BUCKET = ['conversation', 'underwriting', 'app'].some(moduleEnabled) ? defineString('STORAGE_BUCKET', { default: '' }) : null;
+const STORAGE_BUCKET = ['conversation', 'underwriting', 'payment', 'whatsapp'].some(moduleEnabled) ? defineString('STORAGE_BUCKET', { default: '' }) : null;
 const bucket = () => getStorage(firebaseApp()).bucket(STORAGE_BUCKET.value() || undefined);
 // App Check on the web chat: off | monitor | enforce (see src/modules/conversation/interface/webChatHttp.js)
-const WEBCHAT_APP_CHECK = moduleEnabled('conversation') ? defineString('WEBCHAT_APP_CHECK', { default: 'off' }) : null;
+const WEBCHAT_APP_CHECK = CONVERSATION_RUNS ? defineString('WEBCHAT_APP_CHECK', { default: 'off' }) : null;
 // The demo checkout (demo insurers only): on, and where its pages are served (Hosting /pay, same site).
-const PAYMENTS_PARAMS = ['conversation', 'payment', 'app'].some(moduleEnabled);
+const PAYMENTS_PARAMS = ['conversation', 'payment', 'whatsapp'].some(moduleEnabled);
 const DEMO_PAYMENTS = PAYMENTS_PARAMS ? defineString('DEMO_PAYMENTS', { default: 'false' }) : null;
 const DEMO_PAY_BASE_URL = PAYMENTS_PARAMS ? defineString('DEMO_PAY_BASE_URL', { default: '' }) : null;
 // Where verification links point (Hosting /v, same site): printed as the QR code on each policy.
-const VERIFY_BASE_URL = ['verification', 'payment', 'app'].some(moduleEnabled) ? defineString('VERIFY_BASE_URL', { default: '' }) : null;
-const PARAM = moduleEnabled('app') ? {
-  GEMINI_MODEL,
-  DEMO_PAYMENTS,
-  DEMO_PAY_BASE_URL,
-  USE_LOCAL_TENANTS: defineString('USE_LOCAL_TENANTS', { default: 'false' }),
-  VERIFY_BASE_URL,
-} : null;
+const VERIFY_BASE_URL = ['verification', 'payment'].some(moduleEnabled) ? defineString('VERIFY_BASE_URL', { default: '' }) : null;
+// Meta retires Graph API versions: the Cloud API adapter uses this one.
+const WHATSAPP_GRAPH_VERSION = moduleEnabled('whatsapp') ? defineString('WHATSAPP_GRAPH_VERSION', { default: 'v21.0' }) : null;
 
 /** The functions that issue policies print the QR code: they need VERIFY_SECRET when verification is on. */
 const issuingSecrets = () => [...secretsOf('payment'), ...(moduleEnabled('verification') ? secretsOf('verification') : [])];
@@ -163,7 +161,8 @@ function getPaymentModule() {
       webhookSecret: () => SECRET.PAYMENT_WEBHOOK_SECRET.value(),
       policies: { issue: policy.issue, isApprovedForIssuance },
       messages: PAY,
-      // no delivery: web chat customers poll; WhatsApp replies wait for the app module's retry job
+      // WhatsApp customers get the confirmation and the policy at once (web chat customers poll)
+      delivery: moduleEnabled('whatsapp') ? { send: deliverWhatsApp } : null,
     });
   }
   return paymentModule;
@@ -198,8 +197,8 @@ function getConversationModule() {
   return conversationModule;
 }
 
-// Underwriting module: the review queue, cases, document links, decisions. No secrets.
-// Replies to WhatsApp customers wait in the outbox for the app module's retry job; web chat customers poll.
+// Underwriting module: the review queue, cases, document links, decisions. No secrets of its own;
+// with WhatsApp on, decisions reach WhatsApp customers at once (web chat customers poll).
 let underwritingModule;
 function getUnderwritingModule() {
   if (!underwritingModule) {
@@ -211,6 +210,7 @@ function getUnderwritingModule() {
       tenants: { load: createTenantLoader({ db, localDir: null }) },
       notifier: { announce: announceDecision, policyResent: policyResentMessage },
       files: createFirebaseStorage(bucket()),
+      delivery: moduleEnabled('whatsapp') ? { send: deliverWhatsApp } : null,
     });
   }
   return underwritingModule;
@@ -244,31 +244,35 @@ function hostingOrigins() {
   return project ? [`https://${project}.web.app`, `https://${project}.firebaseapp.com`] : false;
 }
 
-let app;
-function getApp() {
-  if (!app) {
-    app = buildProductionApp({
-      db: firestore(),
-      authAdmin: getAuth(firebaseApp()),
-      authModule: getAuthModule(),
-      bucket: bucket(),
-      env: {
-        geminiApiKey: SECRET.GEMINI_API_KEY.value(),
-        geminiModel: PARAM.GEMINI_MODEL.value(),
-        wasenderApiKey: SECRET.WASENDER_API_KEY.value(),
-        wasenderWebhookSecret: SECRET.WASENDER_WEBHOOK_SECRET.value(),
-        paymentWebhookSecret: SECRET.PAYMENT_WEBHOOK_SECRET.value(),
-        phonePepper: SECRET.PHONE_PEPPER.value(),
-        demoPaymentsEnabled: PARAM.DEMO_PAYMENTS.value() === 'true',
-        demoPayBaseUrl: PARAM.DEMO_PAY_BASE_URL.value(),
-        useLocalTenants: PARAM.USE_LOCAL_TENANTS.value() === 'true',
-        requireMfa: REQUIRE_MFA.value() !== 'false',
-        verifyBaseUrl: PARAM.VERIFY_BASE_URL.value(),
-        verifySecret: SECRET.VERIFY_SECRET.value(),
-      },
+// WhatsApp module: every insurer's number. Provider keys are stored encrypted with WHATSAPP_SECRETS_KEY.
+// The conversation module is built only when a message arrives (the delivery job never needs Gemini).
+let whatsappModule;
+function getWhatsAppModule() {
+  if (!whatsappModule) {
+    const db = firestore();
+    const auth = getAuthModule();
+    whatsappModule = createWhatsAppModule({
+      settingsStore: createFirestoreSettingsStore({ db, cipher: createCipher(SECRET.WHATSAPP_SECRETS_KEY.value()) }),
+      providers: createProviders({ graphVersion: WHATSAPP_GRAPH_VERSION.value() }),
+      outbox: createRepository(db).whatsappOutbox(),
+      files: createFirebaseStorage(bucket()),
+      tenants: { load: createTenantLoader({ db, localDir: null }) },
+      conversation: { receive: (args) => getConversationModule().handleInbound(args) },
+      authorize: ({ caller, ...rest }) => auth.authorize({ auth: caller, ...rest }),
+      webhookBaseUrl: whatsappWebhookBaseUrl(),
     });
   }
-  return app;
+  return whatsappModule;
+}
+/** Sends right away; anything that fails stays in the outbox for the delivery job. */
+async function deliverWhatsApp(entries) {
+  try { await getWhatsAppModule().deliver(entries); } catch (err) { console.error(`whatsapp delivery failed: ${err.message}`); }
+}
+/** The webhook URL to give each provider: the function's own URL (no Hosting rewrite needed). */
+function whatsappWebhookBaseUrl() {
+  let project = process.env.GCLOUD_PROJECT;
+  try { project = project || JSON.parse(process.env.FIREBASE_CONFIG || '{}').projectId; } catch { /* none */ }
+  return project ? `https://europe-west1-${project}.cloudfunctions.net/whatsappWebhook` : null;
 }
 
 const segments = (req) => req.path.split('/').filter(Boolean);
@@ -281,6 +285,7 @@ function respond(handler) {
       const out = await handler(req);
       for (const [k, v] of Object.entries(out.headers || {})) res.set(k, v);
       if (out.html !== undefined) res.status(out.status).type('html').send(out.html);
+      else if (out.text !== undefined) res.status(out.status).type('text/plain').send(out.text);
       else res.status(out.status).json(out.body);
     } catch (err) {
       console.error(err);
@@ -294,7 +299,7 @@ const postOnly = (fn) => (req) => (req.method === 'POST' ? fn(req) : { status: 4
 // Callables for the dashboard (Firebase SDK: httpsCallable(functions, name)(data)).
 const authOf = (request) => request.auth && { uid: request.auth.uid, token: request.auth.token };
 
-function callable(handler, { secrets = SECRETS } = {}) {
+function callable(handler, { secrets = [] } = {}) {
   return onCall({ secrets, enforceAppCheck: false /* set true once App Check is configured */ }, async (request) => {
     try {
       return await handler(request);
@@ -337,7 +342,7 @@ if (moduleEnabled('conversation')) {
 // ---------- underwriting module: needs no secrets ----------
 // { action: 'list' | 'get' | 'documentLink' | 'decide' | 'message', tenantId, ... }
 if (moduleEnabled('underwriting')) {
-  exports.underwriting = callable((request) => getUnderwritingModule().handle({ auth: authOf(request), data: request.data }), { secrets: [] });
+  exports.underwriting = callable((request) => getUnderwritingModule().handle({ auth: authOf(request), data: request.data }), { secrets: whatsappKey() });
 }
 
 // ---------- payment module: needs PAYMENT_WEBHOOK_SECRET ----------
@@ -345,9 +350,9 @@ if (moduleEnabled('underwriting')) {
 // through Hosting: the demo checkout (demo insurers only).
 if (moduleEnabled('payment')) {
   const afterPrefix = (req, prefix) => { const s = segments(req); return s[0] === prefix ? s.slice(1) : s; };
-  exports.paymentWebhook = onRequest({ secrets: issuingSecrets(), timeoutSeconds: 120, memory: '512MiB' },
+  exports.paymentWebhook = onRequest({ secrets: [...issuingSecrets(), ...whatsappKey()], timeoutSeconds: 120, memory: '512MiB' },
     respond(postOnly((req) => getPaymentModule().handlePaymentWebhook({ tenantId: segments(req)[0], rawBody: rawBodyOf(req), headers: req.headers }))));
-  exports.demoPay = onRequest({ secrets: issuingSecrets(), timeoutSeconds: 120, memory: '512MiB' },
+  exports.demoPay = onRequest({ secrets: [...issuingSecrets(), ...whatsappKey()], timeoutSeconds: 120, memory: '512MiB' },
     respond((req) => {
       if (!['GET', 'POST'].includes(req.method)) return { status: 405, body: { error: 'method_not_allowed' } };
       const [tenantId, paymentId] = afterPrefix(req, 'pay');
@@ -367,12 +372,16 @@ if (moduleEnabled('verification')) {
   }));
 }
 
-// ---------- the rest of the app (not yet split into modules): needs every secret ----------
-if (moduleEnabled('app')) {
-  exports.whatsappWebhook = onRequest({ secrets: SECRETS, timeoutSeconds: 120, memory: '512MiB' },
-    respond(postOnly((req) => getApp().handleWhatsAppWebhook({ tenantId: segments(req)[0], headers: req.headers, body: req.body }))));
-
-  exports.retryOutbox = onSchedule({ schedule: 'every 2 minutes', secrets: SECRETS, timeoutSeconds: 120 }, async () => {
-    await getApp().retryOutbox();
+// ---------- whatsapp module: needs WHATSAPP_SECRETS_KEY (+ the conversation's secrets for the webhook) ----------
+// {whatsappWebhook URL}/{tenantId}: POST messages from WaSender or Meta; GET Meta's subscription check.
+// whatsappDelivery: retries what could not be sent at once (in order per case, Meta's 24 h window).
+// whatsapp callable (platform team): { action: 'get' | 'configure' | 'setEnabled' | 'sendTest', tenantId, reason, ... }
+if (moduleEnabled('whatsapp')) {
+  exports.whatsappWebhook = onRequest({ secrets: secretsOf('whatsapp'), timeoutSeconds: 120, memory: '512MiB' }, respond((req) => getWhatsAppModule().handleWebhook({
+    method: req.method, tenantId: segments(req)[0], headers: req.headers, rawBody: req.rawBody || null, body: req.body, query: req.query || {},
+  })));
+  exports.whatsappDelivery = onSchedule({ schedule: 'every 2 minutes', secrets: [SECRET.WHATSAPP_SECRETS_KEY], timeoutSeconds: 120 }, async () => {
+    await getWhatsAppModule().retryDue(50);
   });
+  exports.whatsapp = callable((request) => getWhatsAppModule().handle({ auth: authOf(request), data: request.data }), { secrets: [SECRET.WHATSAPP_SECRETS_KEY] });
 }
