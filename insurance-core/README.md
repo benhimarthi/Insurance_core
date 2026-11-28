@@ -20,8 +20,9 @@ For building the user interfaces, see the [frontend blueprint](docs/frontend-blu
 | `src/modules/verification` | QR verification links: unguessable codes, public read-only view (`verify` function) |
 | `src/modules/tenants` | Tenants module: insurers (create, rename, suspend), their rules JSON (validated, versioned, restorable), the tenant loader |
 | `src/shared` | Shared kernel: errors, identifier formats, hashing helpers |
-| `src/server` | Framework-agnostic handlers, Firestore repository, outbox (not yet split into modules) |
-| `src/channels`, `src/adapters` | WaSender, Gemini, storage, demo payment, policy numbering |
+| `src/server` | Firestore repository (cases, outbox), `app.js`: every module wired together for the tests |
+| `src/modules/whatsapp` | WhatsApp module: each insurer's number (WaSender or Meta Cloud API, keys encrypted), the webhook, delivery with retries and Meta's 24 h window (`whatsappWebhook`, `whatsappDelivery`, `whatsapp` functions) |
+| `src/adapters` | Gemini over REST, Cloud Storage |
 | `index.js` | Cloud Functions entry (thin HTTP adapter) |
 | `dashboard/` | Dashboard login and tenant switcher (own `package.json` and tests, see its README) |
 | `web/` | On Firebase Hosting: the staff web app (`/`) and the customer chat page (`/chat/{tenantId}`) |
@@ -165,12 +166,12 @@ insurer in `gatewaySelection.js`, with its webhook pointed at the `paymentWebhoo
 
 ## Deploy
 1. `firebase use <project>`; enable Firestore, Storage, Cloud Functions (Blaze plan).
-2. Secrets: `firebase functions:secrets:set WASENDER_API_KEY WASENDER_WEBHOOK_SECRET PAYMENT_WEBHOOK_SECRET PHONE_PEPPER GEMINI_API_KEY VERIFY_SECRET`
+2. Secrets (only those of the modules in `ENABLED_MODULES`): `GEMINI_API_KEY`, `PHONE_PEPPER`, `PAYMENT_WEBHOOK_SECRET`, `VERIFY_SECRET`, `WHATSAPP_SECRETS_KEY`
    (`PHONE_PEPPER` and `VERIFY_SECRET` are long random strings. Never change `PHONE_PEPPER` later or customers lose their active case. Changing `VERIFY_SECRET` invalidates every QR code already printed.)
 3. Params (`.env.<project>` file): `FIRESTORE_DATABASE_ID`, `GEMINI_MODEL`, `DEMO_PAYMENTS=true`, `DEMO_PAY_BASE_URL=<demoPay URL>` and `VERIFY_BASE_URL=<verify URL>` (second deploy, once the URLs are known; without `VERIFY_BASE_URL` the PDF simply has no QR code).
 4. `firebase deploy --only functions,firestore`
 5. Seed a demo tenant: `npm run seed -- demo-insurer` (prints the web chat key).
-6. In WaSender, set the webhook to `<whatsappWebhook URL>/demo-insurer` with your webhook secret.
+6. WhatsApp: see "WhatsApp (whatsapp module)" below (one number per insurer, set from the staff app).
 7. People and roles (see "Authentication and roles" below): make yourself platform admin with
    `node scripts/grant-platform-role.js <uid> platform_admin`, create the insurer's first admin with
    `node scripts/add-member.js demo-insurer <uid> tenant_admin <email>`, then invite everyone else from the dashboard.
@@ -181,8 +182,48 @@ insurer in `gatewaySelection.js`, with its webhook pointed at the `paymentWebhoo
 - Replace the demo payment adapter with the provider's (CMI, Stripe...) and per-tenant webhook secrets.
 - Replace the Firestore policy admin with the insurer's system; keep idempotency on the case id.
 - Set a retention policy for uploaded documents; turn on App Check for `underwriterDecision`.
-- Verify the WaSender media download and document sending (marked UNVERIFIED in `src/channels/whatsapp.js`).
+- Test WhatsApp live with each provider. The WaSender adapters follow WaSender's API docs; the Cloud API adapter
+  follows Meta's API as documented when it was written (not re-checked against Meta's site: check `WHATSAPP_GRAPH_VERSION`).
 - Have a native speaker proofread the darija messages.
+
+## WhatsApp (whatsapp module)
+One WhatsApp number per insurer, on **WaSender** (a WhatsApp Web session: quick for demos, unofficial) or the
+official **Meta WhatsApp Cloud API**. The platform team connects it in the staff app: *Assureur et règles* → *WhatsApp*.
+1. Once, in Cloud Shell, the key that encrypts every insurer's provider keys in Firestore:
+   `openssl rand -base64 32 | tr -d '\n' | firebase functions:secrets:set WHATSAPP_SECRETS_KEY --data-file=- --project my-super-manager-app`
+   (never change it later: the stored provider keys would have to be entered again).
+2. Add `whatsapp` to `ENABLED_MODULES` in `.env.<project>` and deploy: functions `whatsappWebhook` (messages in),
+   `whatsappDelivery` (every 2 minutes: retries, held messages) and the `whatsapp` callable (settings).
+3. In the staff app, for the insurer:
+   - **WaSender, by QR code (no WaSender dashboard needed):** once for the whole platform, paste the WaSender
+     *Personal Access Token* (WaSender → Settings → Personal Access Token; stored encrypted). Then for each insurer:
+     displayed number, reason, *Connecter par QR code*, and scan the code with that number's phone (WhatsApp →
+     Linked devices → Link a device). The server creates the session with our webhook (`messages.received`,
+     `session.status`; groups ignored, account protection on, messages not logged at WaSender), keeps the session's
+     keys encrypted and turns the channel on when the phone is linked. *Déconnecter le numéro* logs it out.
+   - **WaSender, manual:** a session made in WaSender: its API key and webhook secret, and in WaSender the webhook
+     URL (`https://europe-west1-<project>.cloudfunctions.net/whatsappWebhook/{tenantId}`), same secret.
+   - **Meta:** WhatsApp → Configuration: callback URL, the verify token, subscribe to `messages`. Use a permanent
+     (system user) access token, and get a re-engagement template approved (e.g. `reprise_conversation`).
+4. *Envoyer un message test* checks the connection end to end.
+5. **Reconnecting is the insurer's job, not yours:** the insurer's administrator (`tenant_admin`, permission
+   `channel:manage`) sees the connection in *Assureur et règles* → *WhatsApp*, and a banner on every page when the
+   number dropped out (phone logged out, session expired). *Reconnecter par QR code* shows a new code for the same
+   session; they scan it with the number's phone and the channel is back, audited under their name. Choosing the
+   provider, keys, the WaSender account token, changing the number or disconnecting stays with the platform team.
+
+How it behaves:
+- Keys are write-only: stored AES-256-GCM encrypted (bound to the insurer), shown only as `…1234`, every change
+  audited with its reason in `tenants/{t}/adminEvents`. Webhooks are checked (WaSender shared secret, Meta
+  `X-Hub-Signature-256` over the raw body) before anything is read.
+- Replies go out right after each message; anything that fails is retried in order (a later message of a case waits),
+  then marked `failed` after 8 attempts. Decisions and payment confirmations reach WhatsApp customers at once.
+- Consecutive texts of a case are sent as one WhatsApp message. WaSender allows one message every 5 s with account
+  protection (one a minute on a trial): short waits are waited out, longer ones go back to the delivery job.
+- WaSender's `session.status` events update the connection shown in the panel (e.g. `logged_out`: scan again).
+- Meta allows free-form messages only within 24 h of the customer's last message. After that, messages are `held`,
+  the approved template invites the customer to reply (once), and the held messages go out first when they do.
+  WaSender has no such window.
 
 ## QR verification (verification module)
 Each policy PDF carries a QR code (top right) and the printed link `https://<project>.web.app/v/{tenantId}/{policyNumber}/{code}`
@@ -203,7 +244,7 @@ Firebase Auth proves who someone is; the auth module (`src/modules/auth`) decide
 
 | Role | Scope | Can |
 |---|---|---|
-| `tenant_admin` | one insurer | manage people, see cases, policies and settings. Cannot decide cases |
+| `tenant_admin` | one insurer | manage people, see cases, policies and settings, reconnect the WhatsApp number (QR code). Cannot decide cases |
 | `underwriter` | one insurer | decide referred cases up to the insurer's premium limit |
 | `underwriting_manager` | one insurer | underwriter + decisions above the limit + rules and tariff changes |
 | `auditor` | one insurer | read-only, including the audit trail |

@@ -13,6 +13,8 @@ const { uploadPath } = require('../../domain/retention');
  *   after the commit; web chat replies wait in the outbox until the page polls.
  *
  * inbound: { messageId, from, text, attachments, channel: 'whatsapp' | 'web' }
+ *   attachment: { mimeType, filename?, data? | download?() }   (download: fetched only when documents are expected)
+ * The WhatsApp module sends the replies itself (it gives no delivery.send), to keep held messages first.
  */
 function makeHandleInbound({ flow, store, uploads, customerIds, delivery, clock, logger }) {
   async function collectAttachments({ tenant, tenantId, caseId, inbound }) {
@@ -21,7 +23,15 @@ function makeHandleInbound({ flow, store, uploads, customerIds, delivery, clock,
     for (let i = 0; i < list.length; i += 1) {
       const att = list[i];
       if (!ALLOWED_MIME.includes(att.mimeType)) continue;
-      const bytes = att.data ? Buffer.from(att.data) : (delivery && delivery.downloadMedia ? await delivery.downloadMedia(att) : null);
+      let bytes = null;
+      try {
+        bytes = att.data ? Buffer.from(att.data)
+          : typeof att.download === 'function' ? await att.download() // the channel fetches it (WhatsApp providers)
+            : delivery && delivery.downloadMedia ? await delivery.downloadMedia(att) : null;
+      } catch (err) {
+        logger.error(`attachment download failed: ${err.message}`); // skipped: the chat asks for the document again
+        continue;
+      }
       if (!isAllowedUpload(att.mimeType, bytes)) continue; // the content must really be the declared type
       const storagePath = uploadPath(tenantId, caseId, `${sha256(inbound.messageId).slice(0, 12)}-${i}`);
       await uploads.save(storagePath, bytes, att.mimeType);
@@ -62,7 +72,7 @@ function makeHandleInbound({ flow, store, uploads, customerIds, delivery, clock,
       },
     });
 
-    if (!result.duplicate && inbound.channel !== 'web' && delivery) {
+    if (!result.duplicate && inbound.channel !== 'web' && delivery && delivery.send) {
       try { await delivery.send(result.outbox); } catch (err) { logger.error(`inline delivery failed: ${err.message}`); } // the retry job picks them up
     }
     return result;

@@ -4,7 +4,7 @@ const baseConfig = require('../config/tenants/demo-insurer/motor.json');
 const { FakeFirestore } = require('./fakeFirestore');
 const { buildApp } = require('../src/server/app');
 const { createRepository } = require('../src/server/repository');
-const { createMemoryChannel } = require('../src/channels/whatsapp');
+const { createMemoryProvider, createMemorySettingsStore, createMemoryWaSenderAccount } = require('../src/modules/whatsapp');
 const { createMemoryStorage } = require('../src/adapters/storage');
 const { createMockExtractor } = require('../src/modules/conversation');
 const { createDemoDocumentReader } = require('../src/modules/documents');
@@ -32,7 +32,9 @@ function makeEnv({ tenants, withVerifier = true } = {}) {
   const inner = createMockExtractor();
   const extractor = { async extract(args) { hooks.extractCalls += 1; if (hooks.onExtract) { const f = hooks.onExtract; hooks.onExtract = null; await f(); } return inner.extract(args); } };
 
-  const channel = createMemoryChannel({ secret: WH_SECRET });
+  const channel = createMemoryProvider({ secret: WH_SECRET }); // stands in for WaSender / the Cloud API
+  const whatsappSettings = createMemorySettingsStore({ now });
+  const waSenderAccount = createMemoryWaSenderAccount();
   const storage = createMemoryStorage();
   const payments = createDemoGateway({ db, baseUrl: 'https://demo.example/pay', now });
   const realPolicyAdmin = createFirestorePolicyRegistry(db);
@@ -51,9 +53,13 @@ function makeEnv({ tenants, withVerifier = true } = {}) {
     'closed-insurer': { tenant: { id: 'closed-insurer', name: 'No web', demo: false, status: 'active', webchatKey: null }, config: baseConfig },
   };
   const table = tenants || defaultTenants;
+  // every insurer of the table has WhatsApp on (memory provider); save() runs synchronously in memory
+  for (const id of Object.keys(table)) {
+    whatsappSettings.save(id, { settings: { provider: 'wasender', enabled: true, displayNumber: null }, credentials: { apiKey: 'test-api-key', webhookSecret: WH_SECRET }, replaceCredentials: true, actor: { uid: 'seed', email: null }, role: 'platform_admin', reason: 'test setup' });
+  }
 
   const app = buildApp({
-    repo, channel, extractor, storage, policyAdmin, now, logger,
+    repo, whatsappSettings, whatsappProvider: channel, waSenderAccount, extractor, storage, policyAdmin, now, logger,
     loadTenant: async (id) => table[id] || null,
     documentReader: createDemoDocumentReader(),
     paymentAdapter: payments,
@@ -65,7 +71,7 @@ function makeEnv({ tenants, withVerifier = true } = {}) {
   });
 
   let n = 0;
-  const env = { db, clock, now, errors, hooks, channel, storage, payments, policyAdmin, lookups, verifier, repo, app, authService, revoked, config: baseConfig };
+  const env = { db, clock, now, errors, hooks, channel, whatsappSettings, waSenderAccount, storage, payments, policyAdmin, lookups, verifier, repo, app, authService, revoked, config: baseConfig };
 
   /** One WhatsApp message through the real webhook handler. */
   env.say = (text, { from = PHONE, attachments = [], messageId, tenantId = TENANT } = {}) => app.handleWhatsAppWebhook({

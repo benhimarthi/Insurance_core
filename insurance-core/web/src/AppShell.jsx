@@ -6,20 +6,21 @@ import { MembersPage } from './MembersPage.jsx';
 import { SettingsPage } from './SettingsPage.jsx';
 import { PlatformPage } from './PlatformPage.jsx';
 import { CasesPage } from './CasesPage.jsx';
+import { WhatsAppAlert } from './WhatsAppAdminCard.jsx';
 
 /**
  * Login gate, header (insurer switcher, pages, sign-out) and the pages. The platform page sits
  * outside the insurer gate: the platform team must be able to create the very first insurer.
  */
-export function AppShell({ lang, renderQr, tenantsApi, casesApi }) {
+export function AppShell({ lang, renderQr, tenantsApi, casesApi, whatsappApi = null }) {
   return (
     <RequireAuth lang={lang} renderQr={renderQr}>
-      <Pages lang={lang} tenantsApi={tenantsApi} casesApi={casesApi} />
+      <Pages lang={lang} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} />
     </RequireAuth>
   );
 }
 
-function Pages({ lang, tenantsApi, casesApi }) {
+function Pages({ lang, tenantsApi, casesApi, whatsappApi }) {
   const x = texts(lang).nav;
   const auth = useAuth();
   const { can, select } = useTenants();
@@ -45,11 +46,12 @@ function Pages({ lang, tenantsApi, casesApi }) {
         </nav>
         <button type="button" onClick={() => auth.signOut()}>{dashText(lang).signOut}</button>
       </header>
+      <WhatsAppAlert api={whatsappApi} lang={lang} refreshKey={current} onOpen={() => setPage('settings')} />
       {current === 'platform'
         ? <PlatformPage api={tenantsApi} lang={lang} onCreated={(id) => { try { select(id); } catch { /* not in the list yet */ } setPage('settings'); }} />
         : (
           <TenantGate lang={lang}>
-            {current === 'settings' ? <SettingsPage api={tenantsApi} lang={lang} />
+            {current === 'settings' ? <SettingsPage api={tenantsApi} whatsappApi={whatsappApi} lang={lang} />
               : current === 'cases' ? <CasesPage api={casesApi} lang={lang} />
                 : <MembersPage lang={lang} />}
           </TenantGate>

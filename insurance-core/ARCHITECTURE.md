@@ -51,15 +51,16 @@ The conversation module asks for `underwriting` (the rules engine), `documents` 
 |---|---|---|
 | `auth` | **done** | roles, permissions, authorization, invitations, member management, access audit trail. Deployable alone (`members` function, no secrets) |
 | `tenants` | **done** | insurers (create, rename, demo flag, suspend, web chat key), rules JSON validated, versioned and restorable, tenant loader. Function `tenants`, no secrets |
-| `conversation` | **done** (web chat) | the chat flow, questions, NLU, messages, AI extractor, receiving messages from any channel, web chat. Function `webchat` (secrets: `GEMINI_API_KEY`, `PHONE_PEPPER`). WhatsApp still in `src/server/app.js`, on top of the module |
+| `conversation` | **done** (web chat) | the chat flow, questions, NLU, messages, AI extractor, receiving messages from any channel, web chat. Function `webchat` (secrets: `GEMINI_API_KEY`, `PHONE_PEPPER`); the WhatsApp module hands it WhatsApp messages |
 | `underwriting` | **done** | rules engine, review queue, case view, document links, decisions within the premium limit, messages to the customer. Function `underwriting`, no secrets |
 | `documents` | **done** | which documents an insurer asks for and their names, reading a photo through a `DocumentReader` port (Gemini vision; demo fixtures, demo insurers only), acceptance (type, legibility, dates, expiry), cross-checks with the answers (flags for review). No function of its own: used by the conversation |
 | `payment` | **done** | payment links per insurer (demo checkout for demo insurers), signed provider webhooks, exact amount, idempotent; asks the policy module to issue. Functions `paymentWebhook`, `demoPay` (secret: `PAYMENT_WEBHOOK_SECRET`) |
 | `policy` | **done** | who may be issued, policy draft from verified data, numbering (registry), PDF, storage. No function of its own: used by payment |
+| `whatsapp` | **done** | each insurer's WhatsApp number (WaSender or Meta Cloud API behind one port, keys encrypted and write-only), the webhook, delivery (order, retries, Meta's 24 h window with held messages and a template), settings callable. Functions `whatsappWebhook`, `whatsappDelivery`, `whatsapp` (secret: `WHATSAPP_SECRETS_KEY`; the webhook also the conversation's) |
 | `verification` | **done** | the public page behind each policy's QR code: HMAC links checked before any read, initials only. Function `verify` (secret: `VERIFY_SECRET`); the issuing functions print the QR code |
 
-Until a feature is migrated, its code stays where it is and `src/server/app.js` keeps wiring it.
-Migrate one module at a time, keeping the existing tests green.
+Every feature is now a module. `src/server/app.js` wires them all together for the tests; `index.js` wires
+them with the Firebase adapters, one Cloud Function (or a few) per module.
 
 ## The auth module
 
@@ -181,6 +182,33 @@ src/modules/policy/
 
 Customer texts (PAY) and the decision notice (`announceDecision`) belong to the conversation module; the payment
 module receives them as ports. Policies are stored under `tenants/{t}/policies/`, outside the `uploads/` retention.
+
+## The WhatsApp module
+
+```
+src/modules/whatsapp/
+  index.js                          createWhatsAppModule({ settingsStore, providers, outbox, files, tenants, conversation?, authorize? })
+  domain/
+    settings.js                     providers and their keys, validation, hints (…1234), the staff view
+    delivery.js                     retries and backoff, Meta's 24 h customer service window
+  application/
+    ports.js                        SettingsStore, Providers / ProviderAdapter, Conversation, Outbox, Files, Authorizer
+    useCases/receive.js             webhook: authenticity, messages to the conversation, waiting messages first, then replies
+    useCases/deliver.js             sends outbox entries: in order per case, held outside the window (one template)
+    useCases/settings.js            get / configure / enable / test (platform team, tenants:manage, with a reason)
+    useCases/linking.js             WaSender by QR code: account token, create the session with our webhook, poll, unlink;
+                                    status + reconnect for the insurer's admin (channel:manage)
+  infrastructure/
+    wasender.js, cloudApi.js        the two providers (same ProviderAdapter shape); memoryProvider.js for tests
+    wasenderAccount.js              WaSender's account API (Personal Access Token): sessions, connect, QR code
+    providers.js                    picks the adapter from an insurer's stored settings
+    cipher.js                       AES-256-GCM with WHATSAPP_SECRETS_KEY, insurer id as authenticated data
+    firestoreSettingsStore.js       tenants/{t}/channels/whatsapp (no client access) + audit in adminEvents
+  interface/
+    whatsappController.js           the webhook (GET Meta check, POST messages) and the `whatsapp` callable
+```
+The conversation module stays channel-independent: WhatsApp messages reach it as `inbound` with
+attachments it downloads lazily (`download()`), and the WhatsApp module sends the replies itself.
 
 ## The verification module
 

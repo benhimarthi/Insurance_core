@@ -9,6 +9,7 @@ import { firebaseConfig } from './firebaseConfig.js';
 import { AppShell } from './AppShell.jsx';
 import { createTenantsApi } from './tenantsApi.js';
 import { createCasesApi } from './casesApi.js';
+import { createWhatsAppApi } from './whatsappApi.js';
 import { QrCode } from './QrCode.jsx';
 import './styles.css';
 
@@ -30,6 +31,7 @@ const api = createMembersApi({
 });
 const tenantsApi = createTenantsApi({ call, askReason: (action) => asker.ask(action), getContext });
 const casesApi = createCasesApi({ call });
+const whatsappApi = createWhatsAppApi({ call, askReason: (action) => asker.ask(action), getContext });
 store = createTenantStore({ api, storage: window.localStorage });
 const keeper = createInviteKeeper({ win: window });
 keeper.capture(); // reads an invitation link (#t=...&i=...&k=...) and removes the token from the address bar
@@ -37,7 +39,7 @@ keeper.capture(); // reads an invitation link (#t=...&i=...&k=...) and removes t
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <DashboardProvider client={client} store={store} api={api} keeper={keeper}>
-      <AppShell lang={lang} renderQr={(url) => <QrCode value={url} />} tenantsApi={tenantsApi} casesApi={casesApi} />
+      <AppShell lang={lang} renderQr={(url) => <QrCode value={url} />} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} />
       <ReasonDialog asker={asker} lang={lang} />
     </DashboardProvider>
   </StrictMode>,
