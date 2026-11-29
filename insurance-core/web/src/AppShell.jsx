@@ -20,6 +20,22 @@ export function AppShell({ lang, renderQr, tenantsApi, casesApi, whatsappApi = n
   );
 }
 
+/** Line icons of the bottom navigation (decorative: the tab label is the accessible name). */
+const ICONS = {
+  cases: <path d="M4 5h16v11H9l-5 4z" />,
+  members: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.6a3.5 3.5 0 010 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2" /></>,
+  settings: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>,
+  platform: <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>,
+};
+
+function TabIcon({ id }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {ICONS[id]}
+    </svg>
+  );
+}
+
 function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi }) {
   const x = texts(lang).nav;
   const auth = useAuth();
@@ -36,15 +52,17 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi }) {
   return (
     <>
       <header className="dash-header">
+        <span className="brand">ASSURER AUTO</span>
         <TenantSwitcher lang={lang} />
         <nav className="tabs" aria-label="Pages">
           {tabs.map((tab) => (
             <button key={tab.id} type="button" className={tab.id === current ? 'active' : ''} aria-current={tab.id === current ? 'page' : undefined} onClick={() => setPage(tab.id)}>
+              <TabIcon id={tab.id} />
               {tab.label}
             </button>
           ))}
         </nav>
-        <button type="button" onClick={() => auth.signOut()}>{dashText(lang).signOut}</button>
+        <button type="button" className="signout" onClick={() => auth.signOut()}>{dashText(lang).signOut}</button>
       </header>
       <WhatsAppAlert api={whatsappApi} lang={lang} refreshKey={current} onOpen={() => setPage('settings')} />
       {current === 'platform'
