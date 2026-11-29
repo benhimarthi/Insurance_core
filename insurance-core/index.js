@@ -190,7 +190,7 @@ function getConversationModule() {
     const gemini = createGemini({ apiKey: SECRET.GEMINI_API_KEY.value(), model: GEMINI_MODEL.value() });
     conversationModule = createConversationModule({
       logger: log,
-      extractor: createLlmExtractor({ callModel: gemini.callText }),
+      extractor: createLlmExtractor({ callModel: gemini.callText, logger: log }), // falls back to the rule-based reader
       assistant: createLlmAssistant({ callModel: gemini.callText }), // answers questions, redirects off-topic messages
       underwriting: { evaluate: evaluateCase }, // the rules engine
       documents: createDocumentsModule({
@@ -421,13 +421,13 @@ if (moduleEnabled('verification')) {
 
 // ---------- whatsapp module: needs WHATSAPP_SECRETS_KEY (+ the conversation's secrets for the webhook) ----------
 // {whatsappWebhook URL}/{tenantId}: POST messages from WaSender or Meta; GET Meta's subscription check.
-// whatsappDelivery: retries what could not be sent at once (in order per case, Meta's 24 h window).
+// whatsappDelivery: every minute, sends what could not be sent at once (in order per case, Meta's 24 h window).
 // whatsapp callable (platform team): { action: 'get' | 'configure' | 'setEnabled' | 'sendTest', tenantId, reason, ... }
 if (moduleEnabled('whatsapp')) {
   exports.whatsappWebhook = onRequest({ secrets: secretsOf('whatsapp'), timeoutSeconds: 120, memory: '512MiB' }, respond((req) => getWhatsAppModule().handleWebhook({
     method: req.method, tenantId: segments(req)[0], headers: req.headers, rawBody: req.rawBody || null, body: req.body, query: req.query || {},
   })));
-  exports.whatsappDelivery = onSchedule({ schedule: 'every 2 minutes', secrets: [SECRET.WHATSAPP_SECRETS_KEY], timeoutSeconds: 120 }, async () => {
+  exports.whatsappDelivery = onSchedule({ schedule: 'every 1 minutes', secrets: [SECRET.WHATSAPP_SECRETS_KEY], timeoutSeconds: 120 }, async () => {
     await getWhatsAppModule().retryDue(50);
   });
   exports.whatsapp = callable((request) => getWhatsAppModule().handle({ auth: authOf(request), data: request.data }), { secrets: [SECRET.WHATSAPP_SECRETS_KEY] });

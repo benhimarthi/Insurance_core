@@ -29,8 +29,13 @@ function createMockExtractor() {
  * LLM extractor (Gemini or any model). Inject callModel(prompt) -> Promise<string> so the
  * adapter stays independent of the SDK. It can fill several fields from one message
  * ("I'm 30 and drive an SUV"), and the flow then skips the questions already answered.
+ *
+ * The rule-based reader backs it up: if the model fails (quota, timeout, bad JSON) or misses the
+ * question just asked, simple answers ("22 ans", "aucun", "oui", "120 000 dh") are still read,
+ * instead of the customer being told their answer was not understood.
  */
-function createLlmExtractor({ callModel }) {
+function createLlmExtractor({ callModel, fallback = createMockExtractor(), logger = console }) {
+  const backup = async (args) => { try { return (await fallback.extract(args)).fields || {}; } catch { return {}; } };
   return {
     async extract({ message, language, question, questions }) {
       const spec = questions.map((q) => {
@@ -51,14 +56,17 @@ function createLlmExtractor({ callModel }) {
         message,
         '</customer_message>',
       ].join('\n');
+      let fields = {};
       try {
         const raw = await callModel(prompt);
         const parsed = JSON.parse(String(raw).replace(/```json|```/g, '').trim());
-        const ok = parsed && typeof parsed === 'object' && !Array.isArray(parsed);
-        return { fields: ok ? parsed : {} };
-      } catch {
-        return { fields: {} }; // model or parsing failure: the flow simply re-asks
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) fields = parsed;
+      } catch (err) {
+        logger.error(`answer reader: model failed (${String(err.message).slice(0, 120)}), rule-based reader used`);
       }
+      // the question just asked: the rule-based reader fills it if the model did not
+      if (!Object.prototype.hasOwnProperty.call(fields, question.path)) fields = { ...fields, ...await backup({ message, language, question, questions }) };
+      return { fields };
     },
   };
 }

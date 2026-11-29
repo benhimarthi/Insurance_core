@@ -365,3 +365,42 @@ test('reconnect needs a number linked by QR code', async () => {
   assert.strictEqual(await code(env.app.handleWhatsApp({ auth: env.user('admin-1'), data: { tenantId: TENANT, action: 'reconnect' } })), 'WHATSAPP_NOT_LINKED');
   assert.strictEqual((await env.app.handleWhatsApp({ auth: env.user('admin-1'), data: { tenantId: TENANT, action: 'status' } })).canReconnect, false);
 });
+
+// ---------- bundling and rate limits ----------
+
+const { toSends, failurePatch, MAX_ATTEMPTS: MAX } = require('../src/modules/whatsapp/domain/delivery');
+
+test('bundled replies never repeat a paragraph (the screenshot case: the same question re-asked while replies waited)', () => {
+  const e = (id, text) => ({ id, kind: 'text', caseId: 'c1', to: '+212600000001', text });
+  const sends = toSends([
+    e('1', 'Désolé, je n’ai pas compris votre réponse.\n\nQuel âge avez-vous ?'),
+    e('2', 'Désolé, je n’ai pas compris votre réponse.\n\nQuel âge avez-vous ?'),
+    e('3', 'Depuis combien d’années avez-vous votre permis ? (0 si moins d’un an)'),
+  ]);
+  assert.strictEqual(sends.length, 1);
+  assert.strictEqual(sends[0].entries.length, 3, 'every entry is marked sent');
+  assert.strictEqual(sends[0].text, 'Désolé, je n’ai pas compris votre réponse.\n\nQuel âge avez-vous ?\n\nDepuis combien d’années avez-vous votre permis ? (0 si moins d’un an)');
+});
+
+test('waiting for a provider rate limit is not a failed attempt: no false "undeliverable" alert', () => {
+  const now = new Date('2026-11-29T10:00:00Z');
+  const limited = failurePatch({ attempts: MAX - 1 }, Object.assign(new Error('WaSender rate limit: retry in 60 s'), { retryAfterSeconds: 60 }), now);
+  assert.deepStrictEqual([limited.attempts, limited.status, limited.nextAttemptAt], [undefined, undefined, '2026-11-29T10:01:00.000Z']);
+  const real = failurePatch({ attempts: MAX - 1 }, new Error('HTTP 500'), now);
+  assert.deepStrictEqual([real.status, real.alertPending], ['failed', true]);
+});
+
+test('a trial-plan rate limit delays the reply to the next delivery run instead of failing it', async () => {
+  const env = makeEnv();
+  let n = 0;
+  const send = env.channel.sendText;
+  env.channel.sendText = async (to, text) => { if (n++ === 0) throw Object.assign(new Error('WaSender rate limit: retry in 60 s'), { retryAfterSeconds: 60 }); return send(to, text); };
+  await env.say('Bonjour');
+  assert.strictEqual(env.channel.sent.length, 0);
+  const waiting = env.db.list('outbox').filter((o) => o.status === 'pending');
+  assert.ok(waiting.length > 0 && waiting.every((o) => o.attempts === 0 && o.rateLimited));
+  env.clock.now = new Date(env.clock.now.getTime() + 61 * 1000);
+  await env.app.retryOutbox();
+  assert.strictEqual(env.channel.sent.length, 1);
+  assert.match(env.channel.texts()[0], /^Bonjour !/);
+});
