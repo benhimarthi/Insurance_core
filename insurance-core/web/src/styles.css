@@ -58,7 +58,7 @@ textarea { min-height: 88px; }
 input[type="checkbox"], input[type="radio"] { min-height: 0; accent-color: var(--accent); }
 button {
   margin: 8px 8px 0 0; min-height: 44px; padding: 0 18px; font: inherit; font-size: .92rem; color: var(--fg);
-  background: var(--surface-strong); border: 1px solid var(--line-strong); border-radius: 999px; cursor: pointer;
+  background: var(--surface-strong); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); cursor: pointer;
 }
 button:hover { background: var(--field); }
 button[type="submit"], button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -90,7 +90,7 @@ div.dash-error, p[role="alert"].dash-error { padding: 12px 16px; border-radius: 
 .dash-header > button { margin: 0; }
 .dash-header .signout { background: transparent; border-color: transparent; text-decoration: underline; padding: 0 8px; }
 .dash-tenant-switcher { display: flex; align-items: center; gap: 8px; margin: 0; }
-.dash-tenant-switcher select { margin: 0; min-width: 200px; border-radius: 999px; background: var(--surface-strong); border-color: var(--line); }
+.dash-tenant-switcher select { margin: 0; min-width: 200px; border-radius: var(--radius-sm); background: var(--surface-strong); border-color: var(--line); }
 .dash-tenant { padding: 10px 18px; border-radius: 999px; background: var(--surface-strong); }
 .dash-reason { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgb(15 42 46 / .4); padding: 16px; }
 .dash-reason form { background: var(--bg); padding: 28px; border-radius: 24px; width: min(460px, 100%); }
@@ -171,7 +171,7 @@ ul.history li > button { grid-area: btn; margin: 0; }
 }
 
 /* view switch (form / JSON, to decide / recent): frosted segmented pill */
-.view-switch { display: inline-flex; gap: 4px; margin-top: 12px; padding: 5px; background: var(--surface); border-radius: 999px; }
+.view-switch { display: inline-flex; gap: 4px; margin-top: 12px; padding: 5px; background: var(--surface); border-radius: 18px; }
 .view-switch button { margin: 0; min-height: 40px; border: 0; padding: 0 18px; background: transparent; color: var(--fg); }
 .view-switch button.active { background: var(--field); font-weight: 600; }
 .rules-form { margin-top: 16px; }
@@ -349,5 +349,5 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
 ul.home-list, ul.home-links { list-style: none; margin: 0 0 8px; padding: 0; }
 ul.home-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .home-list-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-ul.home-links li button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin: 0 0 8px; padding: 12px 18px; border-radius: 18px; text-align: left; min-height: 56px; }
+ul.home-links li button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin: 0 0 8px; padding: 12px 18px; border-radius: var(--radius-sm); text-align: left; min-height: 56px; }
 .home-link-title { font-weight: 500; }
