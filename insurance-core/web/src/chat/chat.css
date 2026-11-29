@@ -50,3 +50,36 @@ button.ghost { background: transparent; color: var(--brand); border-color: var(-
 .chat-foot .ghost { border-style: dashed; color: var(--fg); border-color: var(--line); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .chat-missing { padding: 24px 16px; }
+
+/* ---------- motion: soft, short, and off when the person asks for less motion ---------- */
+:root { --ease: cubic-bezier(.22, .8, .24, 1); }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes from-left { from { opacity: 0; transform: translate(-8px, 6px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes from-right { from { opacity: 0; transform: translate(8px, 6px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes slide-down { from { opacity: 0; transform: translateY(-100%); } to { opacity: 1; transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* page load: header slides down, composer rises, the empty-state message fades in */
+.chat-head { animation: slide-down 420ms var(--ease) both; }
+.composer, .chat-foot { animation: rise 420ms var(--ease) 120ms both; }
+.chat-empty { animation: fade 600ms var(--ease) 200ms both; }
+
+/* new messages pop in from their side; the error note slides in */
+.bubble.bot { animation: from-left 320ms var(--ease) both; transform-origin: bottom left; }
+.bubble.me { animation: from-right 260ms var(--ease) both; transform-origin: bottom right; }
+.chat-error { animation: rise 280ms var(--ease) both; }
+.chat-log { scroll-behavior: smooth; }
+
+/* touch and press */
+html { -webkit-tap-highlight-color: transparent; }
+button { transition: transform 140ms var(--ease), filter 140ms var(--ease), background-color 160ms var(--ease), box-shadow 240ms var(--ease); }
+button:not(:disabled):active { transform: scale(.94); }
+@media (hover: hover) { button:not(:disabled):not(.ghost):not(.icon):hover { filter: brightness(1.08); box-shadow: 0 6px 16px rgb(16 95 81 / .25); } }
+.composer .text { transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease); }
+.composer .text:focus { border-color: var(--brand); box-shadow: 0 0 0 4px rgb(16 95 81 / .16); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+  .chat-log { scroll-behavior: auto; }
+  button:active { transform: none !important; }
+}

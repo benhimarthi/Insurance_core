@@ -255,3 +255,65 @@ details.wa-manual { margin: 8px 0; }
 section.alerts textarea { max-width: 440px; font-family: inherit; }
 ul.alerts-open { padding-left: 18px; }
 ul.alerts-open li { margin: 4px 0; }
+
+/* ---------- motion: soft, short, and off when the person asks for less motion ---------- */
+:root { --ease: cubic-bezier(.22, .8, .24, 1); --t-fast: 160ms; --t: 280ms; --t-slow: 480ms; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes bar-in { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes breathe { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* page load and page change: header fades, content rises in, one block after the other */
+.dash-header { animation: fade var(--t-slow) var(--ease) both; }
+nav.tabs { animation: bar-in var(--t-slow) var(--ease) 120ms both; }
+.card, .rules, .dash-login, .dash-no-access, .dash-choose, .viewer, form.save { animation: rise var(--t-slow) var(--ease) both; }
+.card:nth-child(2), .rules:nth-child(2) { animation-delay: 60ms; }
+.card:nth-child(3), .rules:nth-child(3) { animation-delay: 120ms; }
+.card:nth-child(4), .rules:nth-child(4) { animation-delay: 180ms; }
+.card:nth-child(n+5), .rules:nth-child(n+5) { animation-delay: 240ms; }
+.case-list li, ul.history li, .rf-section, ul.reasons li, ol.timeline li, tbody tr { animation: rise var(--t) var(--ease) both; }
+.case-list li:nth-child(2), ul.history li:nth-child(2), .rf-section:nth-of-type(2), tbody tr:nth-child(2) { animation-delay: 40ms; }
+.case-list li:nth-child(3), ul.history li:nth-child(3), .rf-section:nth-of-type(3), tbody tr:nth-child(3) { animation-delay: 80ms; }
+.case-list li:nth-child(4), ul.history li:nth-child(4), .rf-section:nth-of-type(4), tbody tr:nth-child(4) { animation-delay: 120ms; }
+.case-list li:nth-child(n+5), ul.history li:nth-child(n+5), .rf-section:nth-of-type(n+5), tbody tr:nth-child(n+5) { animation-delay: 160ms; }
+
+/* loading: a calm breathing text and a soft shimmer line under it */
+.dash-loading { animation: breathe 1.6s ease-in-out infinite; }
+.dash-loading::after {
+  content: ""; display: block; width: min(240px, 60%); height: 8px; margin: 14px auto 0; border-radius: 999px;
+  background: linear-gradient(90deg, var(--surface) 0%, var(--field) 50%, var(--surface) 100%); background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.case-detail .card .muted:only-child { animation: breathe 1.6s ease-in-out infinite; }
+
+/* messages that appear: banners and feedback slide in softly */
+.feedback, .wa-alert, .dash-error, .dash-notice, .dash-invite { animation: pop var(--t) var(--ease) both; }
+.dash-reason { animation: fade var(--t) var(--ease) both; }
+.dash-reason form { animation: pop var(--t) var(--ease) 40ms both; }
+details[open] > :not(summary) { animation: fade var(--t) var(--ease) both; }
+
+/* touch and press: everything answers the finger */
+html { -webkit-tap-highlight-color: transparent; }
+button, .case-item, nav.tabs button, .view-switch button, details > summary, a {
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease),
+    box-shadow var(--t) var(--ease), transform var(--t-fast) var(--ease), filter var(--t-fast) var(--ease);
+}
+button:not(:disabled):active { transform: scale(.96); }
+nav.tabs button:not(:disabled):active { transform: scale(.92); }
+nav.tabs button svg { transition: transform var(--t) var(--ease); }
+nav.tabs button.active svg { transform: translateY(-1px) scale(1.08); }
+.case-item:not(:disabled):active { transform: scale(.985); }
+@media (hover: hover) {
+  .case-item:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgb(15 42 46 / .1); }
+  button[type="submit"]:not(:disabled):hover, button.primary:not(:disabled):hover { box-shadow: 0 6px 18px rgb(16 95 81 / .28); }
+}
+input, select, textarea { transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease); }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgb(16 95 81 / .14); outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+  .dash-loading, .case-detail .card .muted:only-child { animation: none; opacity: 1; }
+  button:active, .case-item:active, .case-item:hover, nav.tabs button.active svg { transform: none !important; }
+}
