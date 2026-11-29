@@ -1,7 +1,7 @@
 'use strict';
 
 const { CASE_STATUS, ACTOR, EVENT, newEvent, caseStatusFromEngine, finalPremium } = require('../../../shared/cases');
-const { QUESTIONS, getPath, setPath, validateValue, formatQuestion } = require('../domain/questions');
+const { questionsFor, getPath, setPath, validateValue, formatQuestion } = require('../domain/questions');
 const { MESSAGES, DOC, PAY, t, quoteMessage } = require('../domain/messages');
 const { detectLanguage, parseBoolean, wantsHuman } = require('../domain/nlu');
 const { MAX_DETOURS, sanitizeAnswer, insurerKnowledge } = require('../domain/detour');
@@ -28,7 +28,8 @@ const MAX_RETRIES = 3;
 const SYSTEM = { kind: ACTOR.SYSTEM, id: 'conversation-flow' };
 const DETOUR_STAGES = ['asking', 'documents', 'quoted']; // the steps where the assistant reads the customer's intent
 
-const nextQuestion = (input) => QUESTIONS.find((q) => getPath(input, q.path) == null);
+/** The next unanswered question of the product (the config's definition, or its line's template). */
+const nextQuestion = (input, config) => questionsFor(config).find((q) => getPath(input, q.path) == null);
 
 function finish(c, replies, events) {
   c.updatedAt = new Date().toISOString();
@@ -140,7 +141,7 @@ function makeFlow(ports) {
     // Stage: new. Detect the language and start asking.
     if (c.flow.stage === 'new') {
       c.language = c.language || detectLanguage(message);
-      const q = nextQuestion(c.input);
+      const q = nextQuestion(c.input, config);
       c.flow = { stage: 'asking', pending: q.path, retries: 0 };
       replies.push(t(MESSAGES.intro, c.language), formatQuestion(q, c.language));
       return finish(c, replies, events);
@@ -159,22 +160,25 @@ function makeFlow(ports) {
 
     switch (c.flow.stage) {
       case 'asking': {
-        const q = QUESTIONS.find((x) => x.path === c.flow.pending);
-        const { fields } = await extractor.extract({ message, language: lang, question: q, questions: QUESTIONS });
+        const questions = questionsFor(config);
+        const q = questions.find((x) => x.path === c.flow.pending) || nextQuestion(c.input, config); // the definition may have changed
+        if (!q) return afterQuestions(ports, c, config, lang, replies, events);
+        const { fields } = await extractor.extract({ message, language: lang, question: q, questions });
 
         const applied = {};
         for (const [path, raw] of Object.entries(fields || {})) {
-          const def = QUESTIONS.find((x) => x.path === path);
+          const def = questions.find((x) => x.path === path);
           if (!def) continue; // ignore unknown fields
           if (path !== q.path && getPath(c.input, path) != null) continue; // no silent overwrites
           const check = validateValue(def, raw);
           if (!check.ok) continue; // never trust extractor output
           setPath(c.input, path, check.value);
           applied[path] = check.value;
-          if (def.derive) {
-            const derived = def.derive(check.value, config);
-            setPath(c.input, def.derives, derived);
-            applied[def.derives] = derived;
+          for (const d of def.derived) { // e.g. the city's risk zone, from a table of the rules
+            const derived = d.compute(check.value, config);
+            if (derived == null) continue;
+            setPath(c.input, d.id, derived);
+            applied[d.id] = derived;
           }
         }
 
@@ -198,7 +202,7 @@ function makeFlow(ports) {
         c.flow.retries = 0;
         c.flow.detours = 0;
 
-        const nq = nextQuestion(c.input);
+        const nq = nextQuestion(c.input, config);
         if (nq) {
           c.flow.pending = nq.path;
           replies.push(formatQuestion(nq, lang));

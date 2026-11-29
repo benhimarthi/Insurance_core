@@ -271,3 +271,32 @@ test('tenants callable: dispatches every action and rejects unknown ones', async
   assert.strictEqual(await code(env.tenants.handle({ auth: env.platform, data: { action: 'get', tenantId: 'acme-insure' } })), 'invalid-argument:REASON_REQUIRED');
   assert.strictEqual(await code(call({ action: 'getRules', tenantId: 'acme-insure', line: 'home' })), 'invalid-argument:UNSUPPORTED_LINE');
 });
+
+// ---------- the product definition (questions as data) ----------
+
+const { TEMPLATES } = require('../src/shared/product');
+
+test('rules: a product definition in the rules is validated with paths; without one, the line template applies', () => {
+  assert.deepStrictEqual(validateRuleConfig(template), { ok: true, errors: [] }, 'no product: the motor template is used');
+  const withProduct = { ...clone(template), product: clone(TEMPLATES.motor) };
+  assert.deepStrictEqual(validateRuleConfig(withProduct), { ok: true, errors: [] });
+
+  const bad = clone(withProduct);
+  bad.product.questions[0].type = 'slider';
+  bad.product.questions[1].id = bad.product.questions[2].id;
+  bad.product.questions[4].choices[0].value = 'Has Spaces';
+  delete bad.product.questions[5].ask.fr;
+  bad.product.questions[6].min = 50; bad.product.questions[6].max = 10;
+  bad.product.derived[0].lookup = 'noSuchTable';
+  const paths = validateRuleConfig(bad).errors.map((e) => e.path);
+  for (const p of ['product.questions[0].type', 'product.questions[2].id', 'product.questions[4].choices[0].value', 'product.questions[5].ask.fr', 'product.questions[6].min', 'product.derived[0].lookup']) {
+    assert.ok(paths.includes(p), `expected an error at ${p}, got ${paths.join(', ')}`);
+  }
+
+  const missing = clone(withProduct);
+  missing.product.questions = missing.product.questions.filter((q) => q.id !== 'coverage');
+  assert.ok(validateRuleConfig(missing).errors.some((e) => /required field "coverage"/.test(e.message)), 'a required field nobody asks for is refused');
+  const unknownField = clone(template);
+  unknownField.requiredFields = [...unknownField.requiredFields, 'pet.name'];
+  assert.ok(validateRuleConfig(unknownField).errors.some((e) => /required field "pet.name"/.test(e.message)), 'also with the template');
+});
