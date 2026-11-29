@@ -45,7 +45,13 @@ const { createGemini } = require('./src/adapters/gemini');
 const { createFirebaseStorage } = require('./src/adapters/storage');
 const { AppError } = require('./src/server/util');
 
-setGlobalOptions({ region: 'europe-west1', maxInstances: 10 }); // closest region to Morocco with Gen2 support
+// europe-west1: closest region to Morocco with Gen2 support. maxInstances is a ceiling per function, and the
+// project's regional CPU quota counts the sum of the ceilings (maxInstances x CPU) across functions: keep it
+// low by default (staff callables, payments), raise it only for the customer-facing endpoints (web chat,
+// WhatsApp webhook) and keep the scheduled jobs at 1. Raise the quota in Google Cloud before raising these.
+setGlobalOptions({ region: 'europe-west1', maxInstances: 3 });
+const CUSTOMER_FACING = 10; // web chat and WhatsApp webhook
+const SCHEDULED = 1;        // one run at a time
 
 const FIRESTORE_DATABASE_ID = defineString('FIRESTORE_DATABASE_ID', { default: '(default)' });
 const REQUIRE_MFA = defineString('REQUIRE_MFA', { default: 'true' }); // needs Identity Platform; keep true in production
@@ -376,11 +382,11 @@ if (moduleEnabled('tenants')) {
 // POST {webchat URL}/{tenantId}, or /api/webchat/{tenantId} through Firebase Hosting (same origin as the chat page)
 if (moduleEnabled('conversation')) {
   const tenantOf = (req) => { const s = segments(req); return s[0] === 'api' && s[1] === 'webchat' ? s[2] : s[0]; };
-  exports.webchat = onRequest({ secrets: secretsOf('conversation'), timeoutSeconds: 120, memory: '512MiB', cors: hostingOrigins() },
+  exports.webchat = onRequest({ secrets: secretsOf('conversation'), timeoutSeconds: 120, memory: '512MiB', maxInstances: CUSTOMER_FACING, cors: hostingOrigins() },
     respond(postOnly((req) => getConversationModule().handleWebChat({ tenantId: tenantOf(req), headers: req.headers, body: req.body, clientIp: clientIpOf(req) }))));
 
   // Data retention, every night: old customer documents and abandoned conversations. No secret needed.
-  exports.conversationCleanup = onSchedule({ schedule: 'every day 03:17', timeZone: 'Africa/Casablanca', timeoutSeconds: 540 }, async () => {
+  exports.conversationCleanup = onSchedule({ schedule: 'every day 03:17', timeZone: 'Africa/Casablanca', timeoutSeconds: 540, maxInstances: SCHEDULED }, async () => {
     const db = firestore();
     await createConversationCleanup({ store: createRepository(db), uploads: createFirebaseStorage(bucket()), logger: log })();
   });
@@ -411,7 +417,7 @@ if (moduleEnabled('payment')) {
 // GET /v/{tenantId}/{policyNumber}/{code}[?lang=en][&format=json] through Hosting (or the function URL directly).
 // Public: Hosting caches nothing (no-store) and maxInstances stays low; add a rate limit for production.
 if (moduleEnabled('verification')) {
-  exports.verify = onRequest({ secrets: secretsOf('verification'), timeoutSeconds: 30, memory: '256MiB', maxInstances: 5 }, respond((req) => {
+  exports.verify = onRequest({ secrets: secretsOf('verification'), timeoutSeconds: 30, memory: '256MiB', maxInstances: 3 }, respond((req) => {
     if (req.method !== 'GET') return { status: 405, body: { error: 'method_not_allowed' } };
     const s = segments(req);
     const [tenantId, policyNumber, code] = s[0] === 'v' ? s.slice(1) : s;
@@ -424,10 +430,10 @@ if (moduleEnabled('verification')) {
 // whatsappDelivery: every minute, sends what could not be sent at once (in order per case, Meta's 24 h window).
 // whatsapp callable (platform team): { action: 'get' | 'configure' | 'setEnabled' | 'sendTest', tenantId, reason, ... }
 if (moduleEnabled('whatsapp')) {
-  exports.whatsappWebhook = onRequest({ secrets: secretsOf('whatsapp'), timeoutSeconds: 120, memory: '512MiB' }, respond((req) => getWhatsAppModule().handleWebhook({
+  exports.whatsappWebhook = onRequest({ secrets: secretsOf('whatsapp'), timeoutSeconds: 120, memory: '512MiB', maxInstances: CUSTOMER_FACING }, respond((req) => getWhatsAppModule().handleWebhook({
     method: req.method, tenantId: segments(req)[0], headers: req.headers, rawBody: req.rawBody || null, body: req.body, query: req.query || {},
   })));
-  exports.whatsappDelivery = onSchedule({ schedule: 'every 1 minutes', secrets: [SECRET.WHATSAPP_SECRETS_KEY], timeoutSeconds: 120 }, async () => {
+  exports.whatsappDelivery = onSchedule({ schedule: 'every 1 minutes', secrets: [SECRET.WHATSAPP_SECRETS_KEY], timeoutSeconds: 120, maxInstances: SCHEDULED }, async () => {
     await getWhatsAppModule().retryDue(50);
   });
   exports.whatsapp = callable((request) => getWhatsAppModule().handle({ auth: authOf(request), data: request.data }), { secrets: [SECRET.WHATSAPP_SECRETS_KEY] });
@@ -436,7 +442,7 @@ if (moduleEnabled('whatsapp')) {
 // ---------- alerts module: needs RESEND_API_KEY (and WHATSAPP_SECRETS_KEY to read connection states) ----------
 // alertsCheck: every 10 minutes. alerts callable (platform team): { action: 'get' | 'setRecipients' | 'sendTest', ... }
 if (moduleEnabled('alerts')) {
-  exports.alertsCheck = onSchedule({ schedule: 'every 10 minutes', secrets: [...secretsOf('alerts'), ...whatsappKey()], timeoutSeconds: 120 }, async () => {
+  exports.alertsCheck = onSchedule({ schedule: 'every 10 minutes', secrets: [...secretsOf('alerts'), ...whatsappKey()], timeoutSeconds: 120, maxInstances: SCHEDULED }, async () => {
     console.log(JSON.stringify({ alerts: await getAlertsModule().runChecks() }));
   });
   exports.alerts = callable((request) => getAlertsModule().handle({ auth: authOf(request), data: request.data }), { secrets: secretsOf('alerts') });
