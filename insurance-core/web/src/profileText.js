@@ -7,6 +7,7 @@ const PROFILE_TEXT = {
     identity: 'Identité', displayName: 'Nom affiché', jobTitle: 'Fonction', email: 'E-mail de connexion',
     contact: 'Coordonnées (privées)', phone: 'Téléphone', addressLine: 'Adresse', city: 'Ville', postalCode: 'Code postal', country: 'Pays',
     preferences: 'Préférences', language: 'Langue préférée', languages: { '': '—', fr: 'Français', en: 'English', ar: 'العربية' },
+    session: 'Session', signedInAs: (e) => `Connecté en tant que ${e}.`,
     save: 'Enregistrer', saved: 'Profil enregistré.', photoSaved: 'Photo enregistrée.', photoRemoved: 'Photo retirée.',
     notDeployed: 'Les profils ne sont pas encore déployés sur ce projet.',
     errors: {
@@ -32,6 +33,7 @@ const PROFILE_TEXT = {
     identity: 'Identity', displayName: 'Display name', jobTitle: 'Job title', email: 'Sign-in e-mail',
     contact: 'Contact details (private)', phone: 'Phone', addressLine: 'Address', city: 'City', postalCode: 'Postal code', country: 'Country',
     preferences: 'Preferences', language: 'Preferred language', languages: { '': '—', fr: 'Français', en: 'English', ar: 'العربية' },
+    session: 'Session', signedInAs: (e) => `Signed in as ${e}.`,
     save: 'Save', saved: 'Profile saved.', photoSaved: 'Photo saved.', photoRemoved: 'Photo removed.',
     notDeployed: 'Profiles are not deployed on this project yet.',
     errors: {

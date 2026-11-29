@@ -86,11 +86,11 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi, profileApi 
             {myName && <span className="me-name">{myName}</span>}
           </button>
         )}
-        <button type="button" className="signout" onClick={() => auth.signOut()}>{dashText(lang).signOut}</button>
+        {!profileApi && <button type="button" className="signout" onClick={() => auth.signOut()}>{dashText(lang).signOut}</button>}{/* with profiles: in Mon profil */}
       </header>
       <WhatsAppAlert api={whatsappApi} lang={lang} refreshKey={current} onOpen={() => setPage('settings')} />
       {current === 'profile'
-        ? <ProfilePage api={profileApi} lang={lang} me={me} onChange={setMe} />
+        ? <ProfilePage api={profileApi} lang={lang} me={me} onChange={setMe} email={auth.user && auth.user.email} signOutLabel={dashText(lang).signOut} onSignOut={() => auth.signOut()} />
         : current === 'home'
         ? (auth.platformRole
           // the platform team may have no insurer yet: its home must not wait for one

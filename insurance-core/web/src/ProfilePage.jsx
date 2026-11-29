@@ -8,7 +8,7 @@ const FIELDS = ['displayName', 'jobTitle', 'phone', 'addressLine', 'city', 'post
 const formOf = (p) => Object.fromEntries(FIELDS.map((f) => [f, (p && p[f]) || '']));
 
 /** The signed-in person's own profile: photo and optional details. */
-export function ProfilePage({ api, lang, me, onChange }) {
+export function ProfilePage({ api, lang, me, onChange, email = null, signOutLabel = 'Se déconnecter', onSignOut = null }) {
   const x = profileText(lang);
   const [form, setForm] = useState(formOf(me));
   const [busy, setBusy] = useState(false);
@@ -16,7 +16,15 @@ export function ProfilePage({ api, lang, me, onChange }) {
   const fileRef = useRef(null);
   useEffect(() => { setForm(formOf(me)); }, [me]);
 
-  if (!me) return <main className="card"><h1>{x.title}</h1><p className="muted">{x.loading}</p></main>;
+  // signing out is always reachable here, even while (or if) the profile does not load
+  const session = onSignOut && (
+    <section className="card session">
+      <h2>{x.session}</h2>
+      {email && <p className="muted">{x.signedInAs(email)}</p>}
+      <button type="button" className="danger" onClick={onSignOut}>{signOutLabel}</button>
+    </section>
+  );
+  if (!me) return <main className="profile"><section className="card"><h1>{x.title}</h1><p className="muted">{x.loading}</p></section>{session}</main>;
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const dirty = FIELDS.some((f) => (form[f] || '') !== ((me && me[f]) || ''));
@@ -93,6 +101,7 @@ export function ProfilePage({ api, lang, me, onChange }) {
         <button type="submit" disabled={busy || !dirty}>{x.save}</button>
         <Feedback at="form" />
       </form>
+      {session}
     </main>
   );
 }
