@@ -67,7 +67,7 @@ export function ProfilePage({ api, lang, me, onChange, email = null, signOutLabe
           <Avatar photo={me.photo} name={me.displayName} email={me.email} size={96} />
           <div>
             <label className="file-button">
-              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={pick} disabled={busy} />
+              <input ref={fileRef} type="file" accept="image/*" onChange={pick} disabled={busy} />
               <span>{me.photo ? x.changePhoto : x.addPhoto}</span>
             </label>
             {me.photo && <button type="button" onClick={removePhoto} disabled={busy}>{x.removePhoto}</button>}

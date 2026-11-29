@@ -13,6 +13,7 @@ const PROFILE_TEXT = {
     errors: {
       PROFILE_INVALID: 'Certains champs sont invalides :', PHOTO_TYPE: 'Choisissez une image JPEG, PNG ou WebP.',
       PHOTO_INVALID: 'Cette image n’a pas pu être lue.', PHOTO_TOO_LARGE: 'Cette image est trop lourde, même réduite.',
+      PHOTO_UNSUPPORTED: 'Ce navigateur ne sait pas ouvrir ce format d’image (par ex. HEIC). Choisissez une photo JPEG ou PNG, ou une capture d’écran de la photo.',
     },
     // the server's field messages, in French
     fieldError: (path, message) => {
@@ -39,6 +40,7 @@ const PROFILE_TEXT = {
     errors: {
       PROFILE_INVALID: 'Some fields are invalid:', PHOTO_TYPE: 'Choose a JPEG, PNG or WebP image.',
       PHOTO_INVALID: 'This image could not be read.', PHOTO_TOO_LARGE: 'This image is too large, even reduced.',
+      PHOTO_UNSUPPORTED: 'This browser cannot open this image format (e.g. HEIC). Choose a JPEG or PNG photo, or a screenshot of it.',
     },
     fieldError: (path, message) => message,
   },
