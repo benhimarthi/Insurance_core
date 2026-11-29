@@ -52,6 +52,16 @@ function createFirestoreSettingsStore({ db, cipher, now = () => new Date(), cach
       cache.delete(tenantId);
     },
 
+    /** Every insurer's settings, keys left encrypted (for the alerts: connection states). */
+    async listAll() {
+      const out = [];
+      for (const t of (await db.collection('tenants').get()).docs) {
+        const s = await ref(t.id).get();
+        if (s.exists) { const { credentialsEnc: _k, ...rest } = s.data(); out.push({ tenantId: t.id, ...rest }); }
+      }
+      return out;
+    },
+
     /** The session's live state from the provider (connected, need_scan, logged_out...). Not audited. */
     async saveConnection(tenantId, connection) {
       await ref(tenantId).set({ connection, connectionAt: now().toISOString() }, { merge: true });
@@ -86,6 +96,7 @@ function createMemorySettingsStore({ now = () => new Date() } = {}) {
       docs.set(tenantId, { ...settings, credentials: keys, hints: hintsOf(keys), updatedAt: now().toISOString(), updatedBy: actor.uid, updatedByEmail: actor.email });
       events.push({ tenantId, by: actor.uid, role, reason, keysChanged: Object.keys(credentials) });
     },
+    async listAll() { return [...docs.entries()].map(([tenantId, d]) => { const { credentials: _k, ...rest } = d; return { tenantId, ...rest }; }); },
     async saveConnection(tenantId, connection) { const d = docs.get(tenantId); if (d) Object.assign(d, { connection, connectionAt: now().toISOString() }); },
     accounts: new Map(),
     async getAccount(provider) { return this.accounts.get(provider) || null; },

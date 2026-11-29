@@ -46,6 +46,11 @@ function createWhatsAppModule({
   const clock = { now };
   const deliver = makeDeliver({ settingsStore, providers, outbox, files, clock, logger });
   const api = { deliver, retryDue: async (limit = 50) => deliver(await outbox.listDue(limit)) };
+  /** Every insurer's connection state, for the alerts module (no keys). */
+  api.listConnections = async () => (await settingsStore.listAll()).map((s) => ({
+    tenantId: s.tenantId, provider: s.provider, enabled: !!s.enabled, linked: !!s.sessionId,
+    connection: s.connection || null, connectionAt: s.connectionAt || null, displayNumber: s.displayNumber || null,
+  }));
 
   if (conversation) {
     const { receive, verifySubscription } = makeReceive({ tenants, settingsStore, providers, conversation, outbox, deliver, logger });

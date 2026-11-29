@@ -143,6 +143,15 @@ function createRepository(db, { now = () => new Date() } = {}) {
       return !snap.empty;
     },
 
+    /** Undeliverable WhatsApp messages not yet reported (alerts module), and marking them reported. */
+    async listAlertPendingOutbox(limit = 200) {
+      const snap = await db.collection('outbox').where('alertPending', '==', true).limit(limit).get();
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+    async ackOutboxAlerts(ids) {
+      for (const id of ids) await this.markOutbox(id, { alertPending: false, alertedAt: now().toISOString() });
+    },
+
     /** The port the WhatsApp module asks for. */
     whatsappOutbox() {
       return {
