@@ -387,3 +387,5 @@ ul.home-links li button { display: flex; flex-direction: column; align-items: fl
 .person-text { display: flex; flex-direction: column; min-width: 0; }
 .person-name { font-weight: 500; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .dash-header .me { padding-right: 3px; } .dash-header .me .me-name { display: none; } }
+section.insurer .dash-tenant-switcher { flex-wrap: wrap; }
+section.insurer .dash-tenant-switcher select { max-width: 100%; min-width: 0; }
