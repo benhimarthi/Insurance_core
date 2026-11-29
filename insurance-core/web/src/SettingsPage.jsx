@@ -5,6 +5,7 @@ import { messageOf, reasonOf } from './tenantsApi.js';
 import { RulesEditor } from './RulesEditor.jsx';
 import { WhatsAppPanel } from './WhatsAppPanel.jsx';
 import { WhatsAppAdminCard } from './WhatsAppAdminCard.jsx';
+import { PlatformReadGate } from './PlatformReadGate.jsx';
 
 /** The active insurer: its identity (managed by the platform team) and its rules. */
 export function SettingsPage({ api, whatsappApi = null, lang }) {
@@ -49,7 +50,7 @@ export function SettingsPage({ api, whatsappApi = null, lang }) {
         <p className="muted">{x.id}: <code>{tenant.tenantId}</code></p>
         {can('tenants:manage') && <ManageTenant api={api} tenant={tenant} lang={lang} onChanged={load} />}
       </section>
-      {whatsappApi && can('tenants:manage') && <WhatsAppPanel key={tenantId} api={whatsappApi} tenantId={tenantId} lang={lang} />}
+      {whatsappApi && can('tenants:manage') && <PlatformReadGate permission="tenants:manage" lang={lang}><WhatsAppPanel key={tenantId} api={whatsappApi} tenantId={tenantId} lang={lang} /></PlatformReadGate>}
       {whatsappApi && !can('tenants:manage') && can('channel:manage') && <WhatsAppAdminCard key={tenantId} api={whatsappApi} tenantId={tenantId} lang={lang} />}
       <RulesEditor key={`${tenantId}:${rules.revision}`} api={api} tenantId={tenantId} rules={rules} canWrite={can('config:write')} lang={lang} />
     </main>

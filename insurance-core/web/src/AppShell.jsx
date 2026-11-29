@@ -8,6 +8,7 @@ import { PlatformPage } from './PlatformPage.jsx';
 import { CasesPage } from './CasesPage.jsx';
 import { HomePage } from './HomePage.jsx';
 import { WhatsAppAlert } from './WhatsAppAdminCard.jsx';
+import { PlatformReadGate } from './PlatformReadGate.jsx';
 
 /**
  * Login gate, header (insurer switcher, pages, sign-out) and the pages. The platform page sits
@@ -77,9 +78,9 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi }) {
         ? <PlatformPage api={tenantsApi} alertsApi={alertsApi} lang={lang} onCreated={(id) => { try { select(id); } catch { /* not in the list yet */ } setPage('settings'); }} />
         : (
           <TenantGate lang={lang}>
-            {current === 'settings' ? <SettingsPage api={tenantsApi} whatsappApi={whatsappApi} lang={lang} />
+            {current === 'settings' ? <PlatformReadGate permission="config:read" lang={lang}><SettingsPage api={tenantsApi} whatsappApi={whatsappApi} lang={lang} /></PlatformReadGate>
               : current === 'cases' ? <CasesPage api={casesApi} lang={lang} />
-                : <MembersPage lang={lang} />}
+                : <PlatformReadGate permission="members:read" lang={lang}><MembersPage lang={lang} /></PlatformReadGate>}
           </TenantGate>
         )}
     </>
