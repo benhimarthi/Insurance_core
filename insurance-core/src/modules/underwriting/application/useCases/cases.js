@@ -15,7 +15,7 @@ const requireIds = (tenantId, caseId) => {
 };
 
 /** Reading cases: the review queue, one case in full, and its documents (case:read). */
-function makeCaseQueries({ authorizer, store, files }) {
+function makeCaseQueries({ authorizer, store, files, tenants = null }) {
   /** view: 'waiting' (cases a person must look at) or 'recent' (every case, last updated first). */
   async function listCases({ caller, tenantId, view = 'waiting', reason }) {
     requireIds(tenantId);
@@ -33,11 +33,12 @@ function makeCaseQueries({ authorizer, store, files }) {
     await authorizer.authorize({ caller, tenantId, permission: 'case:read', reason });
     const c = await store.getCase(tenantId, caseId);
     if (!c) throw new AppError('not-found', 'CASE_NOT_FOUND');
-    const [events, customer] = await Promise.all([
+    const [events, customer, loaded] = await Promise.all([
       store.listCaseEvents(tenantId, caseId, EVENTS_LIMIT),
       c.customerId ? store.getCustomer(tenantId, c.customerId) : null,
+      tenants ? tenants.load(tenantId).catch(() => null) : null, // names of documents and fields (product definition)
     ]);
-    return caseDetail(c, { events, contact: contactView(customer) });
+    return caseDetail(c, { events, contact: contactView(customer), config: loaded && loaded.config });
   }
 
   /** A 5-minute link to a document photo. Every opening is written to the case's audit trail. */

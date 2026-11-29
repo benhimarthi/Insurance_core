@@ -8,10 +8,10 @@ const UNREADABLE = Object.freeze({ type: 'unknown', fields: {}, confidence: 0 })
  * keeps for demo insurers) go to the demo reader when there is one.
  */
 function makeReadDocument({ reader, demoReader = null, logger = console }) {
-  return async function readDocument({ attachment, expectedTypes, language }) {
+  return async function readDocument({ attachment, expectedTypes, language, fieldSpec = {} }) {
     const chosen = attachment && attachment.demoFixture && demoReader ? demoReader : reader;
     try {
-      const out = await chosen.read({ attachment, expectedTypes, language });
+      const out = await chosen.read({ attachment, expectedTypes, language, fieldSpec });
       if (!out || typeof out !== 'object' || Array.isArray(out)) return { ...UNREADABLE };
       return { type: out.type, fields: out.fields && typeof out.fields === 'object' ? out.fields : {}, confidence: Number(out.confidence) || 0 };
     } catch (err) {

@@ -44,10 +44,14 @@ events, the human-decision rule, the final premium), and `product.js`, the produ
 ## Products are data
 The code knows question TYPES (number, yes/no, choice, text), not insurance products. What the assistant
 asks for a line (car today; home, life later), the accepted answers, their wording in each language and the
-fields derived through a table of the rules (city -> risk zone) are a product definition: the insurer's own
-(`product` in its rules, validated on save) or the platform's template (`config/products/<line>.json`).
-Next steps of this work: documents and checks as data, pricing steps and policy fields as data, a home
-template, an editor in *Assureur et règles*, and importing an insurer's PDF into a draft definition.
+fields derived through a table of the rules (city -> risk zone), the documents it may ask for (their names,
+the fields read from each, rules on their dates) and the checks between documents and answers ("years since
+a document date vs an answer", "two names match", thresholds from the rules) are a product definition:
+the insurer's own (`product` in its rules, validated on save; each section may be left out) or the
+platform's template (`config/products/<line>.json`). The documents module, the conversation and the
+underwriter's case view all read it; none of them knows a car.
+Next steps of this work: pricing steps and policy fields as data, a home template, an editor in
+*Assureur et règles*, and importing an insurer's PDF into a draft definition.
 
 ## Ports between modules
 The conversation module asks for `underwriting` (the rules engine), `documents` (document checks) and

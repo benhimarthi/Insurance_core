@@ -1,6 +1,5 @@
 'use strict';
 
-const { fieldSpec } = require('../domain/documentTypes');
 
 /**
  * Reader backed by a multimodal model (Gemini or any other). Inject
@@ -10,10 +9,10 @@ const { fieldSpec } = require('../domain/documentTypes');
  */
 function createVisionDocumentReader({ callModel }) {
   return {
-    async read({ attachment, expectedTypes }) {
+    async read({ attachment, expectedTypes, fieldSpec = {} }) {
       const prompt = [
         'You read a photo of an identity or vehicle document and extract specific fields.',
-        `Allowed document types and their fields: ${JSON.stringify(fieldSpec())}`,
+        `Allowed document types and their fields: ${JSON.stringify(fieldSpec)}`,
         `The customer is expected to send one of: ${JSON.stringify(expectedTypes)}.`,
         'Return ONLY a JSON object: {"type": <allowed type or "unknown">, "fields": {...}, "confidence": <0 to 1>}.',
         'Rules:',

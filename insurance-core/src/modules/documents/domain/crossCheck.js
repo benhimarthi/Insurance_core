@@ -1,33 +1,42 @@
 'use strict';
 
+const { checksOf } = require('../../../shared/product');
 const { parseDate, yearsBetween } = require('./dates');
 const { nameSimilarity } = require('./names');
 
 /**
- * Once every required document is accepted, compares them with what the customer declared and
- * with each other. Mismatches are never rejections: they become flags that send the case to an
- * underwriter (a driver can legitimately differ from the owner). Tolerances come from the rules.
+ * Once every required document is accepted, the product definition's `checks` compare them with the
+ * answers and with each other. Mismatches are never rejections: they become flags that send the case to
+ * an underwriter (a driver can legitimately differ from the owner). Thresholds come from the rules.
+ *   yearsMatch  years since a document date vs a numeric answer, within a tolerance
+ *   namesMatch  two names from documents, any word order, at least a similarity
+ * A check whose documents or answer are absent is skipped (e.g. a document the insurer does not require).
  */
-function crossCheck(input, docs, config, now) {
-  const cfg = config.documents;
-  const flags = [];
-  const id = docs.national_id;
-  const reg = docs.vehicle_registration;
 
-  if (id) {
-    const age = yearsBetween(parseDate(id.fields.birthDate), now);
-    if (Math.abs(age - input.driver.age) > (cfg.ageTolerance ?? 1)) {
-      flags.push({ code: 'AGE_MISMATCH', message: `Declared age (${input.driver.age}) differs from the age on the ID document (${age}).` });
+const getPath = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+const thresholdOf = (spec, config) => {
+  const v = spec && spec.rule !== undefined ? getPath(config, spec.rule) : undefined;
+  return typeof v === 'number' && Number.isFinite(v) ? v : spec && spec.default;
+};
+const fill = (message, values) => String(message).replace(/\{(answer|found)\}/g, (_, k) => String(values[k]));
+
+function crossCheck(input, docs, config, now) {
+  const flags = [];
+  for (const c of checksOf(config)) {
+    if (c.type === 'yearsMatch') {
+      const doc = docs[c.document];
+      const declared = getPath(input, c.answer);
+      const date = doc && doc.fields ? parseDate(doc.fields[c.field]) : null;
+      if (!date || typeof declared !== 'number') continue;
+      const found = yearsBetween(date, now);
+      if (Math.abs(found - declared) > thresholdOf(c.tolerance, config)) flags.push({ code: c.code, message: fill(c.message, { answer: declared, found }) });
+    } else if (c.type === 'namesMatch') {
+      const a = docs[c.a.document]; const b = docs[c.b.document];
+      if (!a || !b) continue;
+      if (nameSimilarity(a.fields[c.a.field], b.fields[c.b.field]) < thresholdOf(c.minSimilarity, config)) {
+        flags.push({ code: c.code, message: fill(c.message, { answer: '', found: '' }) });
+      }
     }
-  }
-  if (reg) {
-    const vehicleAge = yearsBetween(parseDate(reg.fields.firstRegistrationDate), now);
-    if (Math.abs(vehicleAge - input.vehicle.ageYears) > (cfg.vehicleAgeTolerance ?? 1)) {
-      flags.push({ code: 'VEHICLE_AGE_MISMATCH', message: `Declared vehicle age (${input.vehicle.ageYears}) differs from the registration document (${vehicleAge}).` });
-    }
-  }
-  if (id && reg && nameSimilarity(id.fields.fullName, reg.fields.ownerName) < (cfg.nameSimilarityMin ?? 0.5)) {
-    flags.push({ code: 'OWNER_MISMATCH', message: 'The registered owner differs from the person on the ID document.' });
   }
   return flags;
 }
