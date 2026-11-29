@@ -6,6 +6,7 @@ import { MembersPage } from './MembersPage.jsx';
 import { SettingsPage } from './SettingsPage.jsx';
 import { PlatformPage } from './PlatformPage.jsx';
 import { CasesPage } from './CasesPage.jsx';
+import { HomePage } from './HomePage.jsx';
 import { WhatsAppAlert } from './WhatsAppAdminCard.jsx';
 
 /**
@@ -22,6 +23,7 @@ export function AppShell({ lang, renderQr, tenantsApi, casesApi, whatsappApi = n
 
 /** Line icons of the bottom navigation (decorative: the tab label is the accessible name). */
 const ICONS = {
+  home: <path d="M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10" />,
   cases: <path d="M4 5h16v11H9l-5 4z" />,
   members: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.6a3.5 3.5 0 010 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2" /></>,
   settings: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>,
@@ -42,6 +44,7 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi }) {
   const { can, select } = useTenants();
   const [page, setPage] = useState(null); // null: the first tab the person may use
   const tabs = [
+    { id: 'home', label: x.home, show: true }, // every role: it only shows what the role may already see
     { id: 'cases', label: x.cases, show: can('case:read') },
     { id: 'members', label: x.members, show: can('members:read') },
     { id: 'settings', label: x.settings, show: can('config:read') },
@@ -65,7 +68,12 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi }) {
         <button type="button" className="signout" onClick={() => auth.signOut()}>{dashText(lang).signOut}</button>
       </header>
       <WhatsAppAlert api={whatsappApi} lang={lang} refreshKey={current} onOpen={() => setPage('settings')} />
-      {current === 'platform'
+      {current === 'home'
+        ? (auth.platformRole
+          // the platform team may have no insurer yet: its home must not wait for one
+          ? <HomePage api={casesApi} lang={lang} tabs={tabs} onOpen={setPage} />
+          : <TenantGate lang={lang}><HomePage api={casesApi} lang={lang} tabs={tabs} onOpen={setPage} /></TenantGate>)
+        : current === 'platform'
         ? <PlatformPage api={tenantsApi} alertsApi={alertsApi} lang={lang} onCreated={(id) => { try { select(id); } catch { /* not in the list yet */ } setPage('settings'); }} />
         : (
           <TenantGate lang={lang}>

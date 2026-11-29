@@ -1,7 +1,18 @@
 // Texts of the web app's own pages (the login and switcher texts live in the dashboard package).
 export const TEXTS = {
   fr: {
-    nav: { cases: 'Dossiers', members: 'Membres', settings: 'Assureur et règles', platform: 'Plateforme' },
+    nav: { home: 'Accueil', cases: 'Dossiers', members: 'Membres', settings: 'Assureur et règles', platform: 'Plateforme' },
+    home: {
+      hello: 'Bonjour', noInsurer: 'Aucun assureur sélectionné', figures: 'Chiffres des dossiers',
+      toDecide: 'À décider', inProgress: 'En cours', awaitingPayment: 'Paiement en attente', issued: 'Contrats émis',
+      recentNote: 'Chiffres calculés sur les dossiers récents.',
+      waitingTitle: 'En attente d’une décision', openCases: 'Ouvrir les dossiers',
+      shortcuts: 'Accès rapides', platformNote: 'L’équipe plateforme ne voit pas les dossiers des assureurs.',
+      about: {
+        cases: 'File d’attente et décisions', members: 'Personnes, rôles et invitations',
+        settings: 'Fiche de l’assureur, tarifs et règles', platform: 'Créer et ouvrir des assureurs',
+      },
+    },
     common: { save: 'Enregistrer', cancel: 'Annuler', note: 'Motif du changement (enregistré dans l’historique)', notePh: 'Ex. : nouveau tarif au 1er janvier', loading: 'Chargement…', copy: 'Copier', close: 'Fermer' },
     settings: {
       title: 'Assureur', status: { active: 'actif', suspended: 'suspendu' }, demo: 'démo', id: 'Identifiant',
@@ -37,7 +48,18 @@ export const TEXTS = {
     },
   },
   en: {
-    nav: { cases: 'Cases', members: 'Members', settings: 'Insurer and rules', platform: 'Platform' },
+    nav: { home: 'Home', cases: 'Cases', members: 'Members', settings: 'Insurer and rules', platform: 'Platform' },
+    home: {
+      hello: 'Hello', noInsurer: 'No insurer selected', figures: 'Case figures',
+      toDecide: 'To decide', inProgress: 'In progress', awaitingPayment: 'Awaiting payment', issued: 'Policies issued',
+      recentNote: 'Figures counted on the recent cases.',
+      waitingTitle: 'Waiting for a decision', openCases: 'Open the cases',
+      shortcuts: 'Shortcuts', platformNote: 'The platform team does not see insurers’ cases.',
+      about: {
+        cases: 'Queue and decisions', members: 'People, roles and invitations',
+        settings: 'Insurer details, tariffs and rules', platform: 'Create and open insurers',
+      },
+    },
     common: { save: 'Save', cancel: 'Cancel', note: 'Reason for the change (kept in the history)', notePh: 'E.g. new tariff from January 1', loading: 'Loading…', copy: 'Copy', close: 'Close' },
     settings: {
       title: 'Insurer', status: { active: 'active', suspended: 'suspended' }, demo: 'demo', id: 'Identifier',
