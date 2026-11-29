@@ -106,6 +106,16 @@ nav.tabs {
 nav.tabs button { margin: 0; min-width: 84px; min-height: 52px; padding: 0 14px; border: 0; background: transparent; border-radius: 999px; color: var(--fg); display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: .78rem; white-space: nowrap; }
 nav.tabs button svg { width: 22px; height: 22px; }
 nav.tabs button.active { background: var(--field); font-weight: 600; }
+nav.tabs .tab-label.short { display: none; }
+/* phones: the bar spans the screen and every tab fits (no sideways scrolling that hides the last ones) */
+@media (max-width: 600px) {
+  nav.tabs { left: 12px; right: 12px; bottom: 12px; transform: none; max-width: none; overflow: hidden; gap: 2px; padding: 5px;
+    background: color-mix(in srgb, var(--bg) 95%, transparent); } /* denser on phones (the solid ground tone, both themes): page text must not show through the labels */
+  nav.tabs button { flex: 1 1 0; min-width: 0; min-height: 54px; padding: 0 2px; font-size: .7rem; letter-spacing: -0.01em; }
+  nav.tabs .tab-label { display: none; }
+  nav.tabs .tab-label.short { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 360px) { nav.tabs button { font-size: .62rem; } nav.tabs button svg { width: 20px; height: 20px; } }
 @media (prefers-color-scheme: dark) { nav.tabs { box-shadow: none; } }
 
 /* ---------- shared pieces ---------- */
@@ -354,3 +364,6 @@ ul.home-links li button { display: flex; flex-direction: column; align-items: fl
 /* platform team: reading an insurer's data needs a reason, asked on click */
 .platform-gate h2 { margin-top: 0; }
 .platform-gate button { margin-top: 4px; }
+/* phones: the bar is not centred with a transform there, so its entry animation only slides up */
+@keyframes bar-in-phone { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@media (max-width: 600px) { nav.tabs { animation-name: bar-in-phone; } }
