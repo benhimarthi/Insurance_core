@@ -1,6 +1,7 @@
 'use strict';
 
 const { checkCondition } = require('./conditions');
+const { validateProduct, productOf } = require('../../../shared/product');
 
 /**
  * Rules config of one insurance line (today: motor). This is everything that makes one insurer
@@ -171,6 +172,12 @@ function validateRuleConfig(config, { line = 'motor' } = {}) {
     if (!isNum(esc.minConfidence) || esc.minConfidence < 0 || esc.minConfidence > 1) err('escalation.minConfidence', 'must be between 0 and 1');
     if ('autoDecline' in esc && typeof esc.autoDecline !== 'boolean') err('escalation.autoDecline', 'must be true or false');
   }
+
+  // The product definition (questions, accepted answers, derived fields): the insurer's own when the
+  // rules have one, else the platform's template for the line, which must still collect every required field.
+  const productErrors = validateProduct(productOf(config), config);
+  if ('product' in config) errors.push(...productErrors);
+  else errors.push(...productErrors.filter((e) => /^no question collects/.test(e.message)));
 
   return { ok: errors.length === 0, errors };
 }

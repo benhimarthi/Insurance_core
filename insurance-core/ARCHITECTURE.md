@@ -37,8 +37,17 @@ with side effects goes behind a port. Code outside a module imports it only thro
 
 ## Shared kernel
 `src/shared/` holds what every module may use: `AppError`, identifier formats, hashing helpers,
-`stripUndefined` for Firestore, and `cases.js`, the case record every module shares (statuses, audit
-events, the human-decision rule, the final premium). Keep it small.
+`stripUndefined` for Firestore, `cases.js`, the case record every module shares (statuses, audit
+events, the human-decision rule, the final premium), and `product.js`, the product-definition contract
+(questions as data: validated by the tenants module, asked by the conversation module). Keep it small.
+
+## Products are data
+The code knows question TYPES (number, yes/no, choice, text), not insurance products. What the assistant
+asks for a line (car today; home, life later), the accepted answers, their wording in each language and the
+fields derived through a table of the rules (city -> risk zone) are a product definition: the insurer's own
+(`product` in its rules, validated on save) or the platform's template (`config/products/<line>.json`).
+Next steps of this work: documents and checks as data, pricing steps and policy fields as data, a home
+template, an editor in *Assureur et règles*, and importing an insurer's PDF into a draft definition.
 
 ## Ports between modules
 The conversation module asks for `underwriting` (the rules engine), `documents` (document checks) and

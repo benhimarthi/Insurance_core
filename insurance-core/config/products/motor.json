@@ -1,0 +1,315 @@
+{
+  "_note": "The car insurance product: what the assistant asks, the accepted answers and their wording. Questions are asked in this order; a field already answered is skipped.",
+  "line": "motor",
+  "questions": [
+    {
+      "id": "driver.age",
+      "type": "number",
+      "min": 14,
+      "max": 100,
+      "integer": true,
+      "ask": {
+        "fr": "Quel âge avez-vous ?",
+        "en": "How old are you?",
+        "darija": "شحال عندك فالعمر؟"
+      }
+    },
+    {
+      "id": "driver.licenseYears",
+      "type": "number",
+      "min": 0,
+      "max": 80,
+      "ask": {
+        "fr": "Depuis combien d’années avez-vous votre permis ? (0 si moins d’un an)",
+        "en": "How many years have you held your driving license? (0 if less than a year)",
+        "darija": "شحال من عام وانت عندك رخصة السياقة؟ (0 إلا كان أقل من عام)"
+      }
+    },
+    {
+      "id": "driver.claimsLast3Years",
+      "type": "number",
+      "min": 0,
+      "max": 20,
+      "integer": true,
+      "ask": {
+        "fr": "Combien de sinistres avez-vous eus ces 3 dernières années ? (0 si aucun)",
+        "en": "How many claims have you had in the last 3 years? (0 if none)",
+        "darija": "شحال من حادثة وقعات ليك فـ 3 سنين لخرين؟ (0 إلا ما كانت حتى وحدة)"
+      }
+    },
+    {
+      "id": "driver.hasSuspension",
+      "type": "yesno",
+      "ask": {
+        "fr": "Votre permis est-il actuellement suspendu ? (oui/non)",
+        "en": "Is your license currently suspended? (yes/no)",
+        "darija": "واش رخصة السياقة ديالك مسحوبة دابا؟ (إيه/لا)"
+      }
+    },
+    {
+      "id": "vehicle.category",
+      "type": "choice",
+      "ask": {
+        "fr": "Quel type de véhicule ?",
+        "en": "What type of vehicle?",
+        "darija": "شنو نوع الطوموبيل؟"
+      },
+      "choices": [
+        {
+          "value": "compact",
+          "labels": {
+            "fr": "Citadine / compacte",
+            "en": "Compact car",
+            "darija": "طوموبيل صغيرة"
+          },
+          "keywords": [
+            "citadine",
+            "compacte",
+            "compact",
+            "صغيرة"
+          ]
+        },
+        {
+          "value": "sedan",
+          "labels": {
+            "fr": "Berline",
+            "en": "Sedan",
+            "darija": "سيدان"
+          },
+          "keywords": [
+            "berline",
+            "sedan",
+            "سيدان"
+          ]
+        },
+        {
+          "value": "suv",
+          "labels": {
+            "fr": "SUV / 4x4",
+            "en": "SUV / 4x4",
+            "darija": "جيب / 4x4"
+          },
+          "keywords": [
+            "suv",
+            "4x4",
+            "جيب"
+          ]
+        },
+        {
+          "value": "pickup",
+          "labels": {
+            "fr": "Pick-up",
+            "en": "Pickup",
+            "darija": "بيكوب"
+          },
+          "keywords": [
+            "pick-up",
+            "pickup",
+            "pick up",
+            "بيكوب"
+          ]
+        },
+        {
+          "value": "luxury",
+          "labels": {
+            "fr": "Luxe",
+            "en": "Luxury",
+            "darija": "فاخرة"
+          },
+          "keywords": [
+            "luxe",
+            "luxury",
+            "premium",
+            "فاخرة"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vehicle.value",
+      "type": "number",
+      "min": 1000,
+      "max": 50000000,
+      "ask": {
+        "fr": "Quelle est la valeur approximative du véhicule, en dirhams ?",
+        "en": "What is the approximate value of the vehicle, in dirhams?",
+        "darija": "شحال تقريبا قيمة الطوموبيل بالدرهم؟"
+      }
+    },
+    {
+      "id": "vehicle.ageYears",
+      "type": "number",
+      "min": 0,
+      "max": 40,
+      "integer": true,
+      "ask": {
+        "fr": "Quel âge a le véhicule, en années ? (0 si neuf)",
+        "en": "How old is the vehicle, in years? (0 if new)",
+        "darija": "شحال عندها فالعمر الطوموبيل بالسنين؟ (0 إلا كانت جديدة)"
+      }
+    },
+    {
+      "id": "vehicle.usage",
+      "type": "choice",
+      "ask": {
+        "fr": "Comment utilisez-vous le véhicule ?",
+        "en": "How do you use the vehicle?",
+        "darija": "فاش كتستعمل الطوموبيل؟"
+      },
+      "choices": [
+        {
+          "value": "private_work",
+          "labels": {
+            "fr": "Privé + trajets domicile-travail",
+            "en": "Private + commuting",
+            "darija": "خاص + الطريق للخدمة"
+          },
+          "keywords": [
+            "trajet",
+            "travail",
+            "domicile",
+            "commute",
+            "work",
+            "الخدمة",
+            "خدمة"
+          ]
+        },
+        {
+          "value": "private",
+          "labels": {
+            "fr": "Usage privé uniquement",
+            "en": "Private use only",
+            "darija": "استعمال خاص فقط"
+          },
+          "keywords": [
+            "personnel",
+            "prive",
+            "private",
+            "perso",
+            "خاص",
+            "شخصي"
+          ]
+        },
+        {
+          "value": "taxi",
+          "labels": {
+            "fr": "Taxi",
+            "en": "Taxi",
+            "darija": "طاكسي"
+          },
+          "keywords": [
+            "taxi",
+            "طاكسي"
+          ]
+        },
+        {
+          "value": "ride_hailing",
+          "labels": {
+            "fr": "VTC / application",
+            "en": "Ride-hailing app",
+            "darija": "تطبيق نقل (VTC)"
+          },
+          "keywords": [
+            "vtc",
+            "uber",
+            "careem",
+            "indrive",
+            "ride"
+          ]
+        },
+        {
+          "value": "rental",
+          "labels": {
+            "fr": "Location",
+            "en": "Rental",
+            "darija": "كراء"
+          },
+          "keywords": [
+            "location",
+            "louer",
+            "rental",
+            "كراء"
+          ]
+        },
+        {
+          "value": "goods_transport",
+          "labels": {
+            "fr": "Transport de marchandises",
+            "en": "Goods transport",
+            "darija": "نقل البضائع"
+          },
+          "keywords": [
+            "marchandises",
+            "livraison",
+            "transport",
+            "goods",
+            "delivery",
+            "توصيل",
+            "نقل"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "location.city",
+      "type": "text",
+      "maxLength": 60,
+      "ask": {
+        "fr": "Dans quelle ville le véhicule est-il principalement utilisé ?",
+        "en": "In which city is the vehicle mainly used?",
+        "darija": "فأي مدينة كتستعمل الطوموبيل أكثر؟"
+      }
+    },
+    {
+      "id": "coverage",
+      "type": "choice",
+      "ask": {
+        "fr": "Quelle formule souhaitez-vous ?",
+        "en": "Which cover would you like?",
+        "darija": "أش من تغطية بغيتي؟"
+      },
+      "choices": [
+        {
+          "value": "tiers",
+          "labels": {
+            "fr": "Tiers (responsabilité civile)",
+            "en": "Third party only",
+            "darija": "ضد الغير"
+          },
+          "keywords": [
+            "tiers",
+            "responsabilite",
+            "third",
+            "الغير",
+            "ضد الغير"
+          ]
+        },
+        {
+          "value": "tous_risques",
+          "labels": {
+            "fr": "Tous risques",
+            "en": "Comprehensive",
+            "darija": "شامل"
+          },
+          "keywords": [
+            "tous risques",
+            "tous-risques",
+            "tout risque",
+            "comprehensive",
+            "full",
+            "شامل"
+          ]
+        }
+      ]
+    }
+  ],
+  "derived": [
+    {
+      "id": "location.riskZone",
+      "from": "location.city",
+      "lookup": "zoneMap",
+      "fallbackKey": "default",
+      "default": "medium"
+    }
+  ]
+}

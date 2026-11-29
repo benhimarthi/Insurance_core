@@ -117,3 +117,26 @@ test('model answers but misses the question asked: the rule-based reader fills i
   const { caseDoc } = await converse(['Bonjour', '22 ans'], { extractor });
   assert.strictEqual(caseDoc.input.driver.age, 22);
 });
+
+// ---------- questions are data (the product definition) ----------
+
+const { TEMPLATES: PRODUCT_TEMPLATES } = require('../src/shared/product');
+
+test('the questions come from the rules: an insurer can reword, reorder, add choices, without code', async () => {
+  const product = JSON.parse(JSON.stringify(PRODUCT_TEMPLATES.motor));
+  const age = product.questions.find((q) => q.id === 'driver.age');
+  age.ask.fr = 'Votre âge, s’il vous plaît ?';
+  const usage = product.questions.find((q) => q.id === 'vehicle.usage');
+  usage.choices.push({ value: 'driving_school', labels: { fr: 'Auto-école' }, keywords: ['auto-ecole', 'auto ecole'] });
+  // ask the city first
+  product.questions = [product.questions.find((q) => q.id === 'location.city'), ...product.questions.filter((q) => q.id !== 'location.city')];
+  const cfg = { ...config, product };
+
+  const first = await converse(['Bonjour'], { cfg });
+  assert.match(first.replies.at(-1), /Dans quelle ville/);
+  const { caseDoc, replies } = await converse(['Bonjour', 'Rabat'], { cfg });
+  assert.strictEqual(caseDoc.input.location.riskZone, 'medium', 'derived from the table of the rules, as before');
+  assert.match(replies.at(-1), /Votre âge, s’il vous plaît/);
+  const school = await converse(['Bonjour', 'Rabat', '30', '10', '0', 'non', 'citadine', '90000', '3', 'auto-école'], { cfg });
+  assert.strictEqual(school.caseDoc.input.vehicle.usage, 'driving_school');
+});

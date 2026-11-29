@@ -19,7 +19,7 @@ const { createHmacCustomerIds } = require('./infrastructure/hmacCustomerIds');
 const { createFirestoreRateLimiter } = require('./infrastructure/firestoreRateLimiter');
 const { createMockExtractor, createLlmExtractor } = require('./infrastructure/extractors');
 const { createLlmAssistant } = require('./infrastructure/llmAssistant');
-const { QUESTIONS, assertQuestionsCoverConfig } = require('./domain/questions');
+const { questionsFor, assertQuestionsCoverConfig } = require('./domain/questions');
 const { MESSAGES, DOC, PAY, t, quoteMessage } = require('./domain/messages');
 
 /**
@@ -54,6 +54,6 @@ module.exports = {
   makeFlow, nextQuestion,                            // the flow on its own (tests, examples)
   announceDecision, policyResentMessage,              // the underwriting module's DecisionNotifier
   createMockExtractor, createLlmExtractor, createLlmAssistant,
-  QUESTIONS, assertQuestionsCoverConfig,
+  questionsFor, assertQuestionsCoverConfig,          // the product's questions (data), and the coverage check
   MESSAGES, DOC, PAY, t, quoteMessage,               // customer-facing texts (payment and policy use PAY)
 };
