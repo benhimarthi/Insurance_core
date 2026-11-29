@@ -21,6 +21,7 @@ For building the user interfaces, see the [frontend blueprint](docs/frontend-blu
 | `src/modules/tenants` | Tenants module: insurers (create, rename, suspend), their rules JSON (validated, versioned, restorable), the tenant loader |
 | `src/shared` | Shared kernel: errors, identifier formats, hashing helpers |
 | `src/server` | Firestore repository (cases, outbox), `app.js`: every module wired together for the tests |
+| `src/modules/profile` | Profile module: each staff member's own profile and photo (all optional), colleagues' photo/name/job title (`profile` function) |
 | `src/modules/whatsapp` | WhatsApp module: each insurer's number (WaSender or Meta Cloud API, keys encrypted), the webhook, delivery with retries and Meta's 24 h window (`whatsappWebhook`, `whatsappDelivery`, `whatsapp` functions) |
 | `src/adapters` | Gemini over REST, Cloud Storage |
 | `index.js` | Cloud Functions entry (thin HTTP adapter) |
@@ -226,6 +227,16 @@ How it behaves:
 - Meta allows free-form messages only within 24 h of the customer's last message. After that, messages are `held`,
   the approved template invites the customer to reply (once), and the held messages go out first when they do.
   WaSender has no such window.
+
+## Profiles (profile module)
+Each staff member opens *Mon profil* from their photo (or initials) in the header. Everything is optional:
+photo, display name, job title, phone, address (street, postal code, city, country), preferred language.
+- **Who sees what:** colleagues of the same insurer (those who can see *Membres*) see the photo, name and job
+  title; phone and address are visible only to the person. Platform staff see colleagues' views with a reason.
+- **Photo:** cropped to a square and reduced to 256 px in the browser (which also removes the photo's metadata,
+  such as its location), sent as JPEG, checked on the server by its real content (JPEG, PNG or WebP, at most
+  150 KB), stored in `profiles/{uid}` (no client access).
+- **Name:** also set as the sign-in account's display name.
 
 ## Alerts (alerts module)
 E-mails, sent with **Resend** (resend.com), checked every 10 minutes by `alertsCheck`:

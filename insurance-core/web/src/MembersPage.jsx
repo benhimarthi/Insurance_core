@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useDashboard, useTenants, Can } from 'insurance-dashboard-auth/react';
 import { buildInviteLink, errorText, roleLabel } from 'insurance-dashboard-auth';
+import { Avatar } from './Avatar.jsx';
 
 const ROLES = ['tenant_admin', 'underwriter', 'underwriting_manager', 'auditor'];
 const TEXT = {
@@ -13,7 +14,7 @@ const TEXT = {
 };
 
 /** Member management for the active insurer. Every action is checked again by the server. */
-export function MembersPage({ lang = 'fr' }) {
+export function MembersPage({ lang = 'fr', profileApi = null }) {
   const x = TEXT[lang] || TEXT.fr;
   const { api } = useDashboard();
   const { active, can } = useTenants();
@@ -29,6 +30,17 @@ export function MembersPage({ lang = 'fr' }) {
     try { setData(await api.list(tenantId)); setError(null); } catch (err) { setError(err); }
   }, [api, tenantId, can]);
   useEffect(() => { setData(null); setLink(null); load(); }, [load]);
+
+  // colleagues' photo, name and job title (profiles); the list works without them
+  const [people, setPeople] = useState({});
+  useEffect(() => {
+    let live = true;
+    setPeople({});
+    if (!profileApi || !data || !data.members.length) return undefined;
+    profileApi.colleagues(tenantId, data.members.map((m) => m.uid))
+      .then((r) => { if (live) setPeople(Object.fromEntries(r.profiles.map((p) => [p.uid, p]))); }, () => {});
+    return () => { live = false; };
+  }, [profileApi, tenantId, data]);
 
   const run = (fn) => async (...args) => {
     try { setError(null); await fn(...args); await load(); } catch (err) { setError(err); }
@@ -74,7 +86,15 @@ export function MembersPage({ lang = 'fr' }) {
               {data.members.length === 0 && <tr><td colSpan="4">{x.none}</td></tr>}
               {data.members.map((m) => (
                 <tr key={m.uid}>
-                  <td>{m.email || m.uid}</td>
+                  <td>
+                    <span className="person">
+                      <Avatar photo={people[m.uid] && people[m.uid].photo} name={people[m.uid] && people[m.uid].displayName} email={m.email} size={36} />
+                      <span className="person-text">
+                        <span className="person-name">{(people[m.uid] && people[m.uid].displayName) || m.email || m.uid}</span>
+                        <span className="muted small">{[people[m.uid] && people[m.uid].displayName ? m.email : null, people[m.uid] && people[m.uid].jobTitle].filter(Boolean).join(' · ')}</span>
+                      </span>
+                    </span>
+                  </td>
                   <td>{roleLabel(lang, m.role)}</td>
                   <td>{x.status[m.status] || m.status}</td>
                   <td>

@@ -39,6 +39,7 @@ const { createPolicyModule, createFirestorePolicyRegistry, isApprovedForIssuance
 const { createVerificationModule, createVerifier } = require('./src/modules/verification');
 const { createWhatsAppModule, createProviders, createCipher, createFirestoreSettingsStore } = require('./src/modules/whatsapp');
 const { createAlertsModule, createResendMailer, createFirestoreAlertStore, createFirestoreErrorCounter, withErrorCounting } = require('./src/modules/alerts');
+const { createProfileModule, createFirestoreProfileStore, createFirebaseNameSync } = require('./src/modules/profile');
 const { announceDecision, policyResentMessage, PAY } = require('./src/modules/conversation');
 const { createRepository } = require('./src/server/repository');
 const { createGemini } = require('./src/adapters/gemini');
@@ -62,7 +63,7 @@ const REQUIRE_MFA = defineString('REQUIRE_MFA', { default: 'true' }); // needs I
  * `payment` (provider webhook, demo checkout; issues policies through the policy module),
  * `verification` (the public page behind each policy's QR code), `whatsapp` (the WhatsApp channel of
  * every insurer: webhook, delivery job, settings callable), `alerts` (e-mails when a number is down,
- * messages are undeliverable or errors spike), or `all` (the default).
+ * messages are undeliverable or errors spike), `profile` (each staff member's own profile), or `all` (the default).
  * See src/server/enabledModules.js for why it also reads the .env file itself.
  * The Firebase CLI checks every secret index.js declares, even with `--only functions:<name>`, so a
  * module whose secrets do not exist yet must not be defined at all.
@@ -292,6 +293,25 @@ function getWhatsAppModule() {
 async function deliverWhatsApp(entries) {
   try { await getWhatsAppModule().deliver(entries); } catch (err) { log.error(`whatsapp delivery failed: ${err.message}`); }
 }
+// Profile module: each staff member's profile. No secrets (Firestore and Firebase Auth only).
+let profileModule;
+function getProfileModule() {
+  if (!profileModule) {
+    const auth = getAuthModule();
+    profileModule = createProfileModule({
+      store: createFirestoreProfileStore(firestore()),
+      nameSync: createFirebaseNameSync(getAuth(firebaseApp())),
+      identity: {
+        authenticate: ({ auth: a }) => auth.authenticate({ auth: a }),
+        authorize: ({ caller, ...rest }) => auth.authorize({ auth: caller, ...rest }),
+        memberUids: (t) => auth.memberUids(t),
+      },
+      logger: log,
+    });
+  }
+  return profileModule;
+}
+
 // Alerts module: the scheduled checks and the platform team's settings. Only RESEND_API_KEY.
 let alertsModule;
 function getAlertsModule() {
@@ -446,4 +466,10 @@ if (moduleEnabled('alerts')) {
     console.log(JSON.stringify({ alerts: await getAlertsModule().runChecks() }));
   });
   exports.alerts = callable((request) => getAlertsModule().handle({ auth: authOf(request), data: request.data }), { secrets: secretsOf('alerts') });
+}
+
+// ---------- profile module: needs no secrets ----------
+// { action: 'me' | 'update' | 'setPhoto' | 'colleagues', ... }: one's own profile; colleagues' photo, name, job title
+if (moduleEnabled('profile')) {
+  exports.profile = callable((request) => getProfileModule().handle({ auth: authOf(request), data: request.data }), { secrets: [] });
 }

@@ -69,6 +69,16 @@ function createAuthModule({
   api.bootstrapMember = makeBootstrapMember({ store, clock }); // scripts only, never over HTTP
   /** Platform-wide actions (no insurer): platform role, verified e-mail, MFA. Returns the identity. */
   api.authorizePlatform = async ({ auth }) => { const identity = identityFromFirebase(auth); if (!identity) throw new AppError('unauthenticated', 'Sign in first.'); requirePlatformRole({ identity, requireMfa }); return identity; };
+  /** Actions on one's own data (profile): signed in, verified e-mail, second factor when required. */
+  api.authenticate = async ({ auth }) => {
+    const identity = identityFromFirebase(auth);
+    if (!identity) throw new AppError('unauthenticated', 'Sign in first.');
+    if (!identity.emailVerified) throw new AppError('permission-denied', 'EMAIL_NOT_VERIFIED');
+    if (requireMfa && !identity.secondFactor) throw new AppError('permission-denied', 'MFA_REQUIRED');
+    return identity;
+  };
+  /** Server-side only (profile): the uids of an insurer's members, any status. */
+  api.memberUids = async (tenantId) => (await store.listMembers(tenantId)).map((m) => m.uid);
   /** Server-side only (alerts): the active administrators' e-mail addresses of an insurer. */
   api.tenantAdminEmails = async (tenantId) => (await store.listMembers(tenantId)).filter((m) => m.role === 'tenant_admin' && m.status === 'active' && m.email).map((m) => m.email);
   api.handle = createMembersController(api);

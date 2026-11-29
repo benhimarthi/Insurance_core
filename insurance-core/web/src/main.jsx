@@ -11,6 +11,7 @@ import { createTenantsApi } from './tenantsApi.js';
 import { createCasesApi } from './casesApi.js';
 import { createWhatsAppApi } from './whatsappApi.js';
 import { createAlertsApi } from './alertsApi.js';
+import { createProfileApi } from './profileApi.js';
 import { QrCode } from './QrCode.jsx';
 import { createPlatformReads } from './platformReads.js';
 import { PlatformReadsProvider } from './PlatformReadGate.jsx';
@@ -45,6 +46,7 @@ const tenantsApi = createTenantsApi({ call, askReason: readReason, getContext })
 const casesApi = createCasesApi({ call });
 const whatsappApi = createWhatsAppApi({ call, askReason: readReason, getContext }); // idem
 const alertsApi = createAlertsApi({ call });
+const profileApi = createProfileApi({ call, readReason, getActive: () => store.getActive() });
 store = createTenantStore({ api, storage: window.localStorage });
 const keeper = createInviteKeeper({ win: window });
 keeper.capture(); // reads an invitation link (#t=...&i=...&k=...) and removes the token from the address bar
@@ -53,7 +55,7 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <DashboardProvider client={client} store={store} api={api} keeper={keeper}>
       <PlatformReadsProvider reads={reads}>
-      <AppShell lang={lang} renderQr={(url) => <QrCode value={url} />} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} alertsApi={alertsApi} />
+      <AppShell lang={lang} renderQr={(url) => <QrCode value={url} />} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} alertsApi={alertsApi} profileApi={profileApi} />
       </PlatformReadsProvider>
       <ReasonDialog asker={asker} lang={lang} />
     </DashboardProvider>
