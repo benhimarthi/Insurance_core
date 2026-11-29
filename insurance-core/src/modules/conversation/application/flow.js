@@ -91,7 +91,7 @@ function afterQuestions(ports, c, config, lang, replies, events) {
   const required = documents.requiredTypes(config);
   if (!required.length) return runEngine(ports, c, config, lang, replies, events);
   c.flow = { stage: 'documents', pending: null, retries: 0, docRetries: 0 };
-  replies.push(DOC.request(lang, required.map((type) => documents.labelOf(type, lang))));
+  replies.push(DOC.request(lang, required.map((type) => documents.labelOf(type, lang, config))));
   return finish(c, replies, events);
 }
 
@@ -114,7 +114,7 @@ function makeFlow(ports) {
     try {
       res = await assistant.respond({
         message, language: lang, stage, pendingQuestion,
-        knowledge: insurerKnowledge(config, { language: lang, documentLabels: documents.requiredTypes(config).map((type) => documents.labelOf(type, lang)), paymentEnabled: !!payments }),
+        knowledge: insurerKnowledge(config, { language: lang, documentLabels: documents.requiredTypes(config).map((type) => documents.labelOf(type, lang, config)), paymentEnabled: !!payments }),
       });
     } catch {
       return wantsHuman(message) ? { handoff: true } : null;
@@ -215,7 +215,7 @@ function makeFlow(ports) {
         const processor = { kind: ACTOR.AI, id: 'document-processor' };
         const labelOf = documents.labelOf;
         const missingTypes = documents.missingTypes;
-        const labels = (types) => types.map((type) => labelOf(type, lang));
+        const labels = (types) => types.map((type) => labelOf(type, lang, config));
         c.documents = c.documents || {};
 
         if (!attachments.length) {
@@ -229,7 +229,7 @@ function makeFlow(ports) {
         let hadIssue = false;
         for (const attachment of attachments) {
           const missing = missingTypes(c, config);
-          const extracted = await documents.process({ attachment, expectedTypes: missing, language: lang });
+          const extracted = await documents.process({ attachment, expectedTypes: missing, language: lang, config });
           const res = documents.accept(extracted, config, now);
 
           if (!res.ok) {
@@ -240,13 +240,13 @@ function makeFlow(ports) {
             if (c.flow.docRetries >= (config.documents.maxResubmits || 3)) return handoff(c, 'documents_failed', lang, replies, events);
             replies.push(res.issue === 'WRONG_TYPE'
               ? DOC.WRONG_TYPE(lang, labels(missing))
-              : DOC[res.issue](lang, labelOf(res.type, lang)));
+              : DOC[res.issue](lang, labelOf(res.type, lang, config)));
             continue;
           }
 
           c.documents[res.type] = { fields: res.fields, confidence: res.confidence, receivedAt: now.toISOString(), source: attachment.storagePath || null };
           events.push(newEvent({ type: EVENT.DOCUMENT_EXTRACTED, actor: processor, payload: { docType: res.type, accepted: true, confidence: res.confidence } }));
-          replies.push(DOC.received(lang, labelOf(res.type, lang)));
+          replies.push(DOC.received(lang, labelOf(res.type, lang, config)));
         }
 
         const stillMissing = missingTypes(c, config);

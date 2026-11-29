@@ -163,3 +163,17 @@ test('an underwriter can send the policy again; only issued cases, only with cas
   const referred = await referredCase(other);
   assert.strictEqual(await code(other.call({ action: 'resendPolicy', caseId: referred.id })), 'failed-precondition:NO_POLICY');
 });
+
+test('case detail: document and field names come from the product definition (custom documents included)', async () => {
+  const product = JSON.parse(JSON.stringify(require('../config/products/motor.json')));
+  product.documents[0].label.fr = 'CIN (recto-verso)';
+  product.documents[0].fields[0].label = { fr: 'Nom et prénom', en: 'Full name' };
+  const cfg = { ...require('../config/tenants/demo-insurer/motor.json'), product };
+  const env = makeEnv({ tenants: { [TENANT]: { tenant: { id: TENANT, name: 'Assurance Démo', demo: true, status: 'active', webchatKey: null }, config: cfg } } });
+  const c = await referredCase(env);
+  const d = await env.app.handleUnderwriting({ auth: env.underwriter(), data: { tenantId: TENANT, action: 'get', caseId: c.id } });
+  const id = d.documents.find((x) => x.type === 'national_id');
+  assert.strictEqual(id.label.fr, 'CIN (recto-verso)');
+  assert.deepStrictEqual(id.fieldLabels, { fullName: { fr: 'Nom et prénom', en: 'Full name' } });
+  assert.strictEqual(d.documents.find((x) => x.type === 'vehicle_registration').label.fr, 'Carte grise', 'the template\'s name otherwise');
+});

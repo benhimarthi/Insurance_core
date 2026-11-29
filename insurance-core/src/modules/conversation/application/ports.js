@@ -18,8 +18,8 @@
  * @typedef {object} Documents          document checks
  * @property {(config) => string[]} requiredTypes
  * @property {(caseDoc, config) => string[]} missingTypes
- * @property {(type, lang) => string} labelOf
- * @property {(args: {attachment, expectedTypes, language}) => Promise<object>} process   reads a document (AI)
+ * @property {(type, lang, config) => string} labelOf   the document's name, from the product definition
+ * @property {(args: {attachment, expectedTypes, language, config}) => Promise<object>} process   reads a document (AI), asking for the fields the product definition lists
  * @property {(extracted, config, now) => {ok, type, fields?, confidence, issue?}} accept
  * @property {(input, documents, config, now) => object[]} crossCheck                    flags for a human
  *

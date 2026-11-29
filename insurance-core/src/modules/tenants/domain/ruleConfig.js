@@ -1,7 +1,7 @@
 'use strict';
 
 const { checkCondition } = require('./conditions');
-const { validateProduct, productOf } = require('../../../shared/product');
+const { validateProduct, productOf, documentsOf } = require('../../../shared/product');
 
 /**
  * Rules config of one insurance line (today: motor). This is everything that makes one insurer
@@ -18,7 +18,6 @@ const NUMBER_PREFIX_RE = /^[A-Z0-9]{1,12}$/; // part of policy numbers and count
 const ID_RE = /^[A-Z0-9_]{1,40}$/;
 const CURRENCY_RE = /^[A-Z]{3}$/;
 const COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
-const DOCUMENT_TYPES = Object.freeze(['national_id', 'vehicle_registration']); // the documents module's DOCUMENT_TYPE_IDS (a test in test/documents.test.js checks they match)
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -127,7 +126,10 @@ function validateRuleConfig(config, { line = 'motor' } = {}) {
   if (!isPlainObject(docs)) err('documents', 'is required');
   else {
     if (!Array.isArray(docs.required)) err('documents.required', 'must be a list of document types');
-    else docs.required.forEach((d, i) => { if (!DOCUMENT_TYPES.includes(d)) err(`documents.required[${i}]`, `must be one of ${DOCUMENT_TYPES.join(', ')}`); });
+    else {
+      const described = documentsOf(config).map((d) => d.type); // the product definition's documents (own, or the template's)
+      docs.required.forEach((d, i) => { if (!described.includes(d)) err(`documents.required[${i}]`, `must be one of ${described.join(', ')}`); });
+    }
     for (const k of ['resubmitBelow', 'nameSimilarityMin']) if (k in docs && (!isNum(docs[k]) || docs[k] < 0 || docs[k] > 1)) err(`documents.${k}`, 'must be between 0 and 1');
     for (const k of ['maxResubmits', 'ageTolerance', 'vehicleAgeTolerance']) if (k in docs && (!isInt(docs[k]) || docs[k] < 0 || docs[k] > 20)) err(`documents.${k}`, 'must be a whole number between 0 and 20');
   }

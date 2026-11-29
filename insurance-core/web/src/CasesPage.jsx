@@ -222,11 +222,11 @@ function CaseDetail({ api, tenantId, caseId, lang, onBack, onChanged }) {
         {c.documents.map((d) => (
           <div key={d.type} className="doc">
             <div className="doc-head">
-              <strong>{x.docTypes[d.type] || d.type}</strong>
+              <strong>{(d.label && (d.label[lang] || d.label.fr)) || x.docTypes[d.type] || d.type}</strong>
               <span className="muted">{x.docConfidence} {d.confidence != null ? `${Math.round(d.confidence * 100)} %` : '—'}</span>
               {d.hasFile && <button type="button" onClick={() => openPhoto(d.type)} disabled={busy}>{x.viewPhoto}</button>}
             </div>
-            <dl className="facts">{Object.entries(d.fields).map(([k, v]) => <div key={k}><dt>{x.docFields[k] || k}</dt><dd>{String(v)}</dd></div>)}</dl>
+            <dl className="facts">{Object.entries(d.fields).map(([k, v]) => <div key={k}><dt>{(d.fieldLabels && d.fieldLabels[k] && (d.fieldLabels[k][lang] || d.fieldLabels[k].fr)) || x.docFields[k] || k}</dt><dd>{String(v)}</dd></div>)}</dl>
           </div>
         ))}
         <h3>{x.flags}</h3>

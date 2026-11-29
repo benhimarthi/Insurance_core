@@ -1,5 +1,5 @@
 {
-  "_note": "The car insurance product: what the assistant asks, the accepted answers and their wording. Questions are asked in this order; a field already answered is skipped.",
+  "_note": "The car insurance product: what the assistant asks (questions, in order; a field already answered is skipped), the documents it can ask for (fields read from each, date rules), and the checks between documents and answers (mismatches send the case to an underwriter).",
   "line": "motor",
   "questions": [
     {
@@ -310,6 +310,108 @@
       "lookup": "zoneMap",
       "fallbackKey": "default",
       "default": "medium"
+    }
+  ],
+  "documents": [
+    {
+      "type": "national_id",
+      "label": {
+        "fr": "Carte nationale d’identité",
+        "en": "National ID card",
+        "darija": "البطاقة الوطنية"
+      },
+      "fields": [
+        {
+          "name": "fullName",
+          "type": "text"
+        },
+        {
+          "name": "birthDate",
+          "type": "date",
+          "rule": "past"
+        },
+        {
+          "name": "expiryDate",
+          "type": "date",
+          "rule": "notExpired"
+        }
+      ]
+    },
+    {
+      "type": "vehicle_registration",
+      "label": {
+        "fr": "Carte grise",
+        "en": "Vehicle registration",
+        "darija": "البطاقة الرمادية"
+      },
+      "fields": [
+        {
+          "name": "ownerName",
+          "type": "text"
+        },
+        {
+          "name": "plate",
+          "type": "text"
+        },
+        {
+          "name": "firstRegistrationDate",
+          "type": "date",
+          "rule": "notFuture"
+        },
+        {
+          "name": "make",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "model",
+          "type": "text",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "code": "AGE_MISMATCH",
+      "type": "yearsMatch",
+      "document": "national_id",
+      "field": "birthDate",
+      "answer": "driver.age",
+      "tolerance": {
+        "rule": "documents.ageTolerance",
+        "default": 1
+      },
+      "message": "Declared age ({answer}) differs from the age on the ID document ({found})."
+    },
+    {
+      "code": "VEHICLE_AGE_MISMATCH",
+      "type": "yearsMatch",
+      "document": "vehicle_registration",
+      "field": "firstRegistrationDate",
+      "answer": "vehicle.ageYears",
+      "tolerance": {
+        "rule": "documents.vehicleAgeTolerance",
+        "default": 1
+      },
+      "message": "Declared vehicle age ({answer}) differs from the registration document ({found})."
+    },
+    {
+      "code": "OWNER_MISMATCH",
+      "type": "namesMatch",
+      "a": {
+        "document": "national_id",
+        "field": "fullName"
+      },
+      "b": {
+        "document": "vehicle_registration",
+        "field": "ownerName"
+      },
+      "minSimilarity": {
+        "rule": "documents.nameSimilarityMin",
+        "default": 0.5
+      },
+      "message": "The registered owner differs from the person on the ID document."
     }
   ]
 }

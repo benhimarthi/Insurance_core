@@ -1,5 +1,7 @@
 'use strict';
 
+const { documentsOf } = require('../../../shared/product');
+
 const { proposedPremium } = require('./decision');
 
 /**
@@ -35,7 +37,8 @@ const queueItem = (c) => ({
   documentFlags: (c.documentFlags || []).map((f) => f.code),
 });
 
-function caseDetail(c, { events = [], contact = null } = {}) {
+function caseDetail(c, { events = [], contact = null, config = null } = {}) {
+  const catalogue = new Map(documentsOf(config).map((d) => [d.type, d])); // the insurer's definition, or the line's template
   const e = c.engineResult;
   return {
     ...queueItem(c),
@@ -45,9 +48,14 @@ function caseDetail(c, { events = [], contact = null } = {}) {
       configVersion: e.configVersion, premium: e.premium || null,
       reasons: (e.reasons || []).map((r) => ({ code: r.code, type: r.type, outcome: r.outcome || null, points: r.points || null, message: r.message })),
     } : null,
-    documents: Object.entries(c.documents || {}).map(([type, d]) => ({
-      type, fields: d.fields || {}, confidence: d.confidence ?? null, receivedAt: d.receivedAt || null, hasFile: !!d.source,
-    })),
+    documents: Object.entries(c.documents || {}).map(([type, d]) => {
+      const spec = catalogue.get(type); // the product definition: names of the document and of its fields
+      const fieldLabels = spec ? Object.fromEntries(spec.fields.filter((f) => f.label).map((f) => [f.name, f.label])) : {};
+      return {
+        type, label: (spec && spec.label) || null, fieldLabels,
+        fields: d.fields || {}, confidence: d.confidence ?? null, receivedAt: d.receivedAt || null, hasFile: !!d.source,
+      };
+    }),
     documentFlags: (c.documentFlags || []).map((f) => ({ code: f.code, message: f.message })),
     documentConfidence: c.documentConfidence ?? null,
     review: c.review || null,

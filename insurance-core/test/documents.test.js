@@ -173,3 +173,55 @@ test('documents module: the tenants rules validator knows exactly the readable d
   const c = JSON.parse(JSON.stringify(config)); c.documents.required = ['passport'];
   assert.ok(!validateRuleConfig(c).ok);
 });
+
+// ---------- documents and checks are data (the product definition) ----------
+
+const { TEMPLATES: PRODUCTS } = require('../src/shared/product');
+const { validateRuleConfig } = require('../src/modules/tenants');
+
+function withDeed() {
+  const product = JSON.parse(JSON.stringify(PRODUCTS.motor));
+  product.documents.push({
+    type: 'property_deed', label: { fr: 'Titre de propriété', en: 'Title deed' },
+    fields: [{ name: 'holderName', type: 'text' }, { name: 'surface', type: 'number' }, { name: 'issuedOn', type: 'date', rule: 'past' }],
+  });
+  product.checks.push({ code: 'DEED_HOLDER_MISMATCH', type: 'namesMatch', a: { document: 'national_id', field: 'fullName' }, b: { document: 'property_deed', field: 'holderName' },
+    minSimilarity: { default: 0.5 }, message: 'The deed holder is not the person on the ID.' });
+  const cfg = JSON.parse(JSON.stringify(config));
+  cfg.product = product;
+  cfg.documents.required = ['national_id', 'property_deed'];
+  return cfg;
+}
+
+test('an insurer adds its own document and check, without code: asked by name, read field by field, checked', async () => {
+  const cfg = withDeed();
+  assert.deepStrictEqual(validateRuleConfig(cfg).errors, []);
+  const asked = [];
+  const reader = { read: async ({ attachment, fieldSpec }) => { asked.push(fieldSpec); return attachment.filename === 'deed.jpg'
+    ? { type: 'property_deed', confidence: 0.9, fields: { holderName: 'IDRISSI Zahra', surface: '84', issuedOn: '2015-06-01' } }
+    : { type: 'national_id', confidence: 0.95, fields: { fullName: 'Amine Benali', birthDate: '1988-05-14', expiryDate: '2031-02-01' } }; } };
+  const start = await converse(FRENCH_ANSWERS, { cfg, documentReader: reader });
+  assert.match(start.replies.at(-1), /Carte nationale d’identité et Titre de propriété/, 'the document is named from the definition');
+  const { caseDoc } = await converse([...FRENCH_ANSWERS, { attachments: [{ filename: 'id.jpg' }, { filename: 'deed.jpg' }] }], { cfg, documentReader: reader });
+  assert.deepStrictEqual(asked[0].property_deed, ['holderName', 'surface', 'issuedOn'], 'the reader is asked exactly for the listed fields');
+  assert.strictEqual(caseDoc.documents.property_deed.fields.surface, 84, 'number fields are read as numbers');
+  assert.ok(caseDoc.documentFlags.some((f) => f.code === 'DEED_HOLDER_MISMATCH'), 'the custom check ran');
+  assert.ok(!caseDoc.documentFlags.some((f) => f.code === 'OWNER_MISMATCH'), 'a check whose document is not required is skipped');
+});
+
+test('documents and checks in the rules are validated with paths', () => {
+  const cfg = withDeed();
+  cfg.product.documents[2].fields[2].rule = 'someday';
+  cfg.product.documents[2].fields[1].rule = 'past';             // only dates have rules
+  cfg.product.checks[3].b.field = 'noSuchField';
+  cfg.product.checks[0].answer = 'driver.shoeSize';
+  cfg.documents.required = ['national_id', 'passport'];
+  const paths = validateRuleConfig(cfg).errors.map((e) => e.path);
+  for (const p of ['product.documents[2].fields[2].rule', 'product.documents[2].fields[1].rule', 'product.checks[3].b.field', 'product.checks[0].answer', 'documents.required[1]']) {
+    assert.ok(paths.includes(p), `expected ${p}, got ${paths.join(', ')}`);
+  }
+  const broken = JSON.parse(JSON.stringify(config)); broken.product = { questions: PRODUCTS.motor.questions, documents: 'oops' };
+  assert.ok(validateRuleConfig(broken).errors.some((e) => e.path === 'product.documents'), 'refused on save...');
+  const { acceptDocument: accept } = require('../src/modules/documents');
+  assert.strictEqual(accept({ type: 'national_id', confidence: 1, fields: {} }, broken, NOW).issue, 'WRONG_TYPE', '...and never a crash if it got through');
+});
