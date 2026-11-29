@@ -12,6 +12,8 @@ import { createCasesApi } from './casesApi.js';
 import { createWhatsAppApi } from './whatsappApi.js';
 import { createAlertsApi } from './alertsApi.js';
 import { QrCode } from './QrCode.jsx';
+import { createPlatformReads } from './platformReads.js';
+import { PlatformReadsProvider } from './PlatformReadGate.jsx';
 import './styles.css';
 
 // Composition root of the web app: the only place that knows Firebase and wires the dashboard core.
@@ -24,15 +26,24 @@ const asker = createReasonAsker();
 let store;
 const call = createCallable({ app });
 const getContext = () => { const c = store.getActive(); return c && { tenantId: c.tenantId, access: c.access, platformOnly: c.platformOnly || [] }; };
+// Platform staff: one reason per insurer per session covers every READ (members list, rules, WhatsApp);
+// each change still asks its own note. The pages ask only when the person clicks (PlatformReadGate).
+const reads = createPlatformReads({
+  ask: (action) => asker.ask(action),
+  getUid: () => { const s = client.getState(); return s.user && s.user.uid; },
+  storage: (() => { try { return window.sessionStorage; } catch { return null; } })(),
+});
+const readReason = () => { const c = getContext(); return c ? reads.reasonFor(c.tenantId) : asker.ask('read'); };
+const MEMBER_READS = new Set(['list']);
 const api = createMembersApi({
   call,
-  askReason: (action) => asker.ask(action),
+  askReason: (action) => (MEMBER_READS.has(action) ? readReason() : asker.ask(action)),
   getContext,
   lang,
 });
-const tenantsApi = createTenantsApi({ call, askReason: (action) => asker.ask(action), getContext });
+const tenantsApi = createTenantsApi({ call, askReason: readReason, getContext }); // reads only: writes carry their note
 const casesApi = createCasesApi({ call });
-const whatsappApi = createWhatsAppApi({ call, askReason: (action) => asker.ask(action), getContext });
+const whatsappApi = createWhatsAppApi({ call, askReason: readReason, getContext }); // idem
 const alertsApi = createAlertsApi({ call });
 store = createTenantStore({ api, storage: window.localStorage });
 const keeper = createInviteKeeper({ win: window });
@@ -41,7 +52,9 @@ keeper.capture(); // reads an invitation link (#t=...&i=...&k=...) and removes t
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <DashboardProvider client={client} store={store} api={api} keeper={keeper}>
+      <PlatformReadsProvider reads={reads}>
       <AppShell lang={lang} renderQr={(url) => <QrCode value={url} />} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} alertsApi={alertsApi} />
+      </PlatformReadsProvider>
       <ReasonDialog asker={asker} lang={lang} />
     </DashboardProvider>
   </StrictMode>,
