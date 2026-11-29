@@ -110,7 +110,8 @@ nav.tabs .tab-label.short { display: none; }
 /* phones: the bar spans the screen and every tab fits (no sideways scrolling that hides the last ones) */
 @media (max-width: 600px) {
   nav.tabs { left: 12px; right: 12px; bottom: 12px; transform: none; max-width: none; overflow: hidden; gap: 2px; padding: 5px;
-    background: color-mix(in srgb, var(--bg) 95%, transparent); } /* denser on phones (the solid ground tone, both themes): page text must not show through the labels */
+    background: color-mix(in srgb, var(--bg) 72%, transparent); /* denser than on desktop, with a stronger blur: page text turns to a soft haze under the labels */
+    backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%); }
   nav.tabs button { flex: 1 1 0; min-width: 0; min-height: 54px; padding: 0 2px; font-size: .7rem; letter-spacing: -0.01em; }
   nav.tabs .tab-label { display: none; }
   nav.tabs .tab-label.short { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -285,8 +286,10 @@ ul.alerts-open li { margin: 4px 0; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
 /* page load and page change: header fades, content rises in, one block after the other */
-.dash-header { animation: fade var(--t-slow) var(--ease) both; }
-nav.tabs { animation: bar-in var(--t-slow) var(--ease) 120ms both; }
+/* fill-mode backwards, never both: an opacity animation that stays applied makes the header a
+   backdrop root, and then neither its own blur nor the bottom bar's (inside it) sees the page */
+.dash-header { animation: fade var(--t-slow) var(--ease) backwards; }
+nav.tabs { animation: bar-in var(--t-slow) var(--ease) 120ms backwards; }
 .card, .rules, .dash-login, .dash-no-access, .dash-choose, .viewer, form.save { animation: rise var(--t-slow) var(--ease) both; }
 .card:nth-child(2), .rules:nth-child(2) { animation-delay: 60ms; }
 .card:nth-child(3), .rules:nth-child(3) { animation-delay: 120ms; }
