@@ -8,6 +8,7 @@ const { createDocumentsModule } = require('../modules/documents');
 const { createWhatsAppModule, createProviders } = require('../modules/whatsapp');
 const { createVerificationModule } = require('../modules/verification');
 const { createAlertsModule, createMemoryAlertStore, createMemoryErrorCounter } = require('../modules/alerts');
+const { createProfileModule, createMemoryProfileStore } = require('../modules/profile');
 
 /**
  * Every module wired together, in memory or over the given stores: what the tests (and local demos)
@@ -29,6 +30,7 @@ function buildApp({
   repo, loadTenant, whatsappSettings, whatsappProvider = null, waSenderAccount = null, extractor, assistant = null, documentReader, demoDocumentReader = null,
   paymentAdapter, policyAdmin, storage, paymentSecret, pepper, authService, demoPay = null, verifier = null,
   alertStore = createMemoryAlertStore(), mailer = null, errorCounter = createMemoryErrorCounter(),
+  profileStore = createMemoryProfileStore(), nameSync = null,
   now = () => new Date(), logger = console,
 }) {
   // WhatsApp: settings per insurer; whatsappProvider (tests) stands in for every real provider.
@@ -129,6 +131,17 @@ function buildApp({
 
   const retryOutbox = () => whatsapp.retryDue(50);
 
+  // ---------- Profiles ----------
+
+  const profile = createProfileModule({
+    store: profileStore, nameSync, now, logger,
+    identity: {
+      authenticate: ({ auth }) => authService.authenticate({ auth }),
+      authorize: ({ caller, ...rest }) => authService.authorize({ auth: caller, ...rest }),
+      memberUids: (t) => authService.memberUids(t),
+    },
+  });
+
   // ---------- Alerts ----------
 
   const alerts = createAlertsModule({
@@ -143,7 +156,7 @@ function buildApp({
     from: 'Insurance Core <alertes@example.test>', appUrl: 'https://example.test', now, logger,
   });
 
-  return { handleWhatsAppWebhook, handleWebChat, handlePaymentWebhook, handleUnderwriterDecision, handleUnderwriting: underwriting.handle, handleMembers: (args) => authService.handle(args), handleDemoPay, handleVerify, retryOutbox, handleWhatsApp: whatsapp.handle, handleAlerts: alerts.handle, runAlertChecks: alerts.runChecks };
+  return { handleWhatsAppWebhook, handleWebChat, handlePaymentWebhook, handleUnderwriterDecision, handleUnderwriting: underwriting.handle, handleMembers: (args) => authService.handle(args), handleDemoPay, handleVerify, retryOutbox, handleWhatsApp: whatsapp.handle, handleAlerts: alerts.handle, runAlertChecks: alerts.runChecks, handleProfile: profile.handle };
 }
 
 module.exports = { buildApp };

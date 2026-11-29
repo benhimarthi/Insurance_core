@@ -370,3 +370,20 @@ ul.home-links li button { display: flex; flex-direction: column; align-items: fl
 /* phones: the bar is not centred with a transform there, so its entry animation only slides up */
 @keyframes bar-in-phone { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @media (max-width: 600px) { nav.tabs { animation-name: bar-in-phone; } }
+/* ---------- profile: avatars, header button, profile page ---------- */
+.avatar { display: inline-grid; place-items: center; flex: none; border-radius: 50%; object-fit: cover; background: var(--field); color: var(--fg); font-weight: 600; letter-spacing: .02em; border: 1px solid var(--line); }
+.dash-header .me { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 3px 12px 3px 3px; min-height: 44px; border-radius: 999px; background: var(--surface-strong); border-color: var(--line); }
+.dash-header .me.active { border-color: var(--accent); }
+.dash-header .me .me-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.profile-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
+.profile-photo button { margin-top: 8px; }
+.file-button { display: inline-flex; margin: 0; }
+.file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file-button span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: var(--radius-sm); background: var(--accent); color: var(--on-accent); cursor: pointer; }
+.file-button input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.profile-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 0 12px; max-width: 380px; }
+.profile-row input { max-width: none; }
+.person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.person-text { display: flex; flex-direction: column; min-width: 0; }
+.person-name { font-weight: 500; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .dash-header .me { padding-right: 3px; } .dash-header .me .me-name { display: none; } }

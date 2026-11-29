@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RequireAuth, TenantGate, TenantSwitcher, useAuth, useTenants } from 'insurance-dashboard-auth/react';
 import { t as dashText } from 'insurance-dashboard-auth';
 import { texts } from './texts.js';
@@ -9,15 +9,18 @@ import { CasesPage } from './CasesPage.jsx';
 import { HomePage } from './HomePage.jsx';
 import { WhatsAppAlert } from './WhatsAppAdminCard.jsx';
 import { PlatformReadGate } from './PlatformReadGate.jsx';
+import { ProfilePage } from './ProfilePage.jsx';
+import { Avatar } from './Avatar.jsx';
+import { profileText } from './profileText.js';
 
 /**
  * Login gate, header (insurer switcher, pages, sign-out) and the pages. The platform page sits
  * outside the insurer gate: the platform team must be able to create the very first insurer.
  */
-export function AppShell({ lang, renderQr, tenantsApi, casesApi, whatsappApi = null, alertsApi = null }) {
+export function AppShell({ lang, renderQr, tenantsApi, casesApi, whatsappApi = null, alertsApi = null, profileApi = null }) {
   return (
     <RequireAuth lang={lang} renderQr={renderQr}>
-      <Pages lang={lang} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} alertsApi={alertsApi} />
+      <Pages lang={lang} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} alertsApi={alertsApi} profileApi={profileApi} />
     </RequireAuth>
   );
 }
@@ -39,12 +42,20 @@ function TabIcon({ id }) {
   );
 }
 
-function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi }) {
+function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi, profileApi }) {
   const x = texts(lang).nav;
   const short = texts(lang).navShort || {};
   const auth = useAuth();
   const { can, select } = useTenants();
   const [page, setPage] = useState(null); // null: the first tab the person may use
+  const [me, setMe] = useState(null);      // the signed-in person's profile (header avatar, profile page)
+  const uid = auth.user && auth.user.uid;
+  useEffect(() => {
+    let live = true;
+    setMe(null);
+    if (profileApi && uid) profileApi.me().then((p) => { if (live) setMe(p); }, () => {}); // profiles not deployed: no avatar
+    return () => { live = false; };
+  }, [profileApi, uid]);
   const tabs = [
     { id: 'home', label: x.home, show: true }, // every role: it only shows what the role may already see
     { id: 'cases', label: x.cases, show: can('case:read') },
@@ -52,7 +63,8 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi }) {
     { id: 'settings', label: x.settings, show: can('config:read') },
     { id: 'platform', label: x.platform, show: !!auth.platformRole },
   ].filter((tab) => tab.show);
-  const current = tabs.some((tab) => tab.id === page) ? page : (tabs[0] && tabs[0].id) || 'members';
+  const current = page === 'profile' && profileApi ? 'profile' : tabs.some((tab) => tab.id === page) ? page : (tabs[0] && tabs[0].id) || 'members';
+  const myName = (me && me.displayName) || (auth.user && auth.user.displayName) || null;
 
   return (
     <>
@@ -68,10 +80,18 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi }) {
             </button>
           ))}
         </nav>
+        {profileApi && (
+          <button type="button" className={`me${current === 'profile' ? ' active' : ''}`} onClick={() => setPage('profile')} aria-label={profileText(lang).open} title={profileText(lang).open}>
+            <Avatar photo={me && me.photo} name={myName} email={auth.user && auth.user.email} size={36} />
+            {myName && <span className="me-name">{myName}</span>}
+          </button>
+        )}
         <button type="button" className="signout" onClick={() => auth.signOut()}>{dashText(lang).signOut}</button>
       </header>
       <WhatsAppAlert api={whatsappApi} lang={lang} refreshKey={current} onOpen={() => setPage('settings')} />
-      {current === 'home'
+      {current === 'profile'
+        ? <ProfilePage api={profileApi} lang={lang} me={me} onChange={setMe} />
+        : current === 'home'
         ? (auth.platformRole
           // the platform team may have no insurer yet: its home must not wait for one
           ? <HomePage api={casesApi} lang={lang} tabs={tabs} onOpen={setPage} />
@@ -82,7 +102,7 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi }) {
           <TenantGate lang={lang}>
             {current === 'settings' ? <PlatformReadGate permission="config:read" lang={lang}><SettingsPage api={tenantsApi} whatsappApi={whatsappApi} lang={lang} /></PlatformReadGate>
               : current === 'cases' ? <CasesPage api={casesApi} lang={lang} />
-                : <PlatformReadGate permission="members:read" lang={lang}><MembersPage lang={lang} /></PlatformReadGate>}
+                : <PlatformReadGate permission="members:read" lang={lang}><MembersPage lang={lang} profileApi={profileApi} /></PlatformReadGate>}
           </TenantGate>
         )}
     </>
