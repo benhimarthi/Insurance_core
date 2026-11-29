@@ -2,6 +2,7 @@
 export const TEXTS = {
   fr: {
     nav: { home: 'Accueil', cases: 'Dossiers', members: 'Membres', settings: 'Assureur et règles', platform: 'Plateforme' },
+    navShort: { settings: 'Assureur' }, // phones: the bottom bar has 5 tabs
     home: {
       hello: 'Bonjour', noInsurer: 'Aucun assureur sélectionné', figures: 'Chiffres des dossiers',
       toDecide: 'À décider', inProgress: 'En cours', awaitingPayment: 'Paiement en attente', issued: 'Contrats émis',
@@ -49,6 +50,7 @@ export const TEXTS = {
   },
   en: {
     nav: { home: 'Home', cases: 'Cases', members: 'Members', settings: 'Insurer and rules', platform: 'Platform' },
+    navShort: { settings: 'Insurer' },
     home: {
       hello: 'Hello', noInsurer: 'No insurer selected', figures: 'Case figures',
       toDecide: 'To decide', inProgress: 'In progress', awaitingPayment: 'Awaiting payment', issued: 'Policies issued',

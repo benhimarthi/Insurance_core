@@ -41,6 +41,7 @@ function TabIcon({ id }) {
 
 function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi }) {
   const x = texts(lang).nav;
+  const short = texts(lang).navShort || {};
   const auth = useAuth();
   const { can, select } = useTenants();
   const [page, setPage] = useState(null); // null: the first tab the person may use
@@ -60,9 +61,10 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi }) {
         <TenantSwitcher lang={lang} />
         <nav className="tabs" aria-label="Pages">
           {tabs.map((tab) => (
-            <button key={tab.id} type="button" className={tab.id === current ? 'active' : ''} aria-current={tab.id === current ? 'page' : undefined} onClick={() => setPage(tab.id)}>
+            <button key={tab.id} type="button" className={tab.id === current ? 'active' : ''} aria-current={tab.id === current ? 'page' : undefined} aria-label={tab.label} onClick={() => setPage(tab.id)}>
               <TabIcon id={tab.id} />
-              {tab.label}
+              <span className="tab-label" aria-hidden="true">{tab.label}</span>
+              <span className="tab-label short" aria-hidden="true">{short[tab.id] || tab.label}</span>
             </button>
           ))}
         </nav>
