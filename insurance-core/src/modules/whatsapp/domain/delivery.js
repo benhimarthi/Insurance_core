@@ -9,7 +9,9 @@
  *     (once), and held messages go out, in order, as soon as the customer writes again.
  *     WaSender has no such window.
  *   - fewer sends: consecutive texts of one case are sent as one message (WaSender allows one
- *     message every 5 s with account protection), within WhatsApp's length limit
+ *     message every 5 s with account protection), within WhatsApp's length limit, and a paragraph
+ *     already in that message is not repeated (e.g. the same question re-asked while replies waited)
+ *   - waiting for a provider's rate limit is not a failed attempt (no false "undeliverable")
  */
 
 const MAX_ATTEMPTS = 8;
@@ -32,9 +34,12 @@ const MAX_MERGED_LENGTH = 3500; // WhatsApp allows 4096 characters
 
 /** The patch for an entry whose send failed. A provider's "retry after" wins over the backoff. */
 function failurePatch(entry, err, now) {
-  const attempts = (entry.attempts || 0) + 1;
   const lastError = String((err && err.message) || err).slice(0, 200);
-  const waitMs = err && err.retryAfterSeconds ? Math.max(1000, err.retryAfterSeconds * 1000) : backoffMs(attempts);
+  if (err && err.retryAfterSeconds) { // "too fast, retry in N s": just wait, it is not a failure
+    return { nextAttemptAt: new Date(now.getTime() + Math.max(1000, err.retryAfterSeconds * 1000)).toISOString(), lastError, rateLimited: true };
+  }
+  const attempts = (entry.attempts || 0) + 1;
+  const waitMs = backoffMs(attempts);
   return attempts >= MAX_ATTEMPTS
     ? { status: 'failed', attempts, lastError, failedAt: now.toISOString(), alertPending: true } // the alerts module e-mails the platform team
     : { attempts, nextAttemptAt: new Date(now.getTime() + waitMs).toISOString(), lastError };
@@ -52,7 +57,9 @@ function toSends(entries) {
     if (e.kind !== 'document' && last && last.kind === 'text' && last.entries[0].caseId === e.caseId && last.entries[0].to === e.to
       && last.text.length + 2 + String(e.text || '').length <= MAX_MERGED_LENGTH) {
       last.entries.push(e);
-      last.text = `${last.text}\n\n${e.text || ''}`;
+      const seen = new Set(last.text.split(/\n\n+/).map((p) => p.trim()));
+      const fresh = String(e.text || '').split(/\n\n+/).filter((p) => p.trim() && !seen.has(p.trim()));
+      if (fresh.length) last.text = `${last.text}\n\n${fresh.join('\n\n')}`;
       continue;
     }
     sends.push(e.kind === 'document' ? { kind: 'document', entries: [e], text: e.text, document: e.document } : { kind: 'text', entries: [e], text: String(e.text || '') });

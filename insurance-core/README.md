@@ -195,7 +195,7 @@ official **Meta WhatsApp Cloud API**. The platform team connects it in the staff
    `openssl rand -base64 32 | tr -d '\n' | firebase functions:secrets:set WHATSAPP_SECRETS_KEY --data-file=- --project my-super-manager-app`
    (never change it later: the stored provider keys would have to be entered again).
 2. Add `whatsapp` to `ENABLED_MODULES` in `.env.<project>` and deploy: functions `whatsappWebhook` (messages in),
-   `whatsappDelivery` (every 2 minutes: retries, held messages) and the `whatsapp` callable (settings).
+   `whatsappDelivery` (every minute: retries, held messages) and the `whatsapp` callable (settings).
 3. In the staff app, for the insurer:
    - **WaSender, by QR code (no WaSender dashboard needed):** once for the whole platform, paste the WaSender
      *Personal Access Token* (WaSender → Settings → Personal Access Token; stored encrypted). Then for each insurer:

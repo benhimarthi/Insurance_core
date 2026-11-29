@@ -97,9 +97,23 @@ test('LLM extractor can fill several fields at once and the flow skips answered 
   assert.match(replies[replies.length - 1], /permis/);
 });
 
-test('LLM failure degrades gracefully to a retry', async () => {
-  const extractor = createLlmExtractor({ callModel: async () => { throw new Error('API down'); } });
-  const { caseDoc } = await converse(['Bonjour', '30'], { extractor });
-  assert.strictEqual(caseDoc.flow.retries, 1);
-  assert.strictEqual(caseDoc.flow.stage, 'asking');
+test('model down (quota, timeout): simple answers are still read by the rule-based reader', async () => {
+  const logs = [];
+  const extractor = createLlmExtractor({ callModel: async () => { throw new Error('Gemini request failed with HTTP 429'); }, logger: { error: (m) => logs.push(m) } });
+  const ok = await converse(['Bonjour', '22 ans', '2 ans', 'aucun'], { extractor });
+  assert.strictEqual(ok.caseDoc.input.driver.age, 22);
+  assert.strictEqual(ok.caseDoc.input.driver.licenseYears, 2);
+  assert.strictEqual(ok.caseDoc.input.driver.claimsLast3Years, 0);
+  assert.strictEqual(ok.caseDoc.flow.retries, 0);
+  assert.ok(logs.some((l) => /rule-based reader used/.test(l)));
+  // what the rules cannot read is still asked again, as before
+  const unclear = await converse(['Bonjour', 'je ne sais pas trop'], { extractor });
+  assert.strictEqual(unclear.caseDoc.flow.retries, 1);
+  assert.strictEqual(unclear.caseDoc.flow.stage, 'asking');
+});
+
+test('model answers but misses the question asked: the rule-based reader fills it', async () => {
+  const extractor = createLlmExtractor({ callModel: async () => '{}' });
+  const { caseDoc } = await converse(['Bonjour', '22 ans'], { extractor });
+  assert.strictEqual(caseDoc.input.driver.age, 22);
 });
