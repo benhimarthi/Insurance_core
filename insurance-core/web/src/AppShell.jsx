@@ -70,7 +70,7 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi, profileApi 
     <>
       <header className="dash-header">
         <span className="brand">ASSURER AUTO</span>
-        <TenantSwitcher lang={lang} />
+        {!profileApi && <TenantSwitcher lang={lang} />}{/* with profiles: in Mon profil */}
         <nav className="tabs" aria-label="Pages">
           {tabs.map((tab) => (
             <button key={tab.id} type="button" className={tab.id === current ? 'active' : ''} aria-current={tab.id === current ? 'page' : undefined} aria-label={tab.label} onClick={() => setPage(tab.id)}>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TenantSwitcher } from 'insurance-dashboard-auth/react';
 import { profileText } from './profileText.js';
 import { messageOf, reasonOf } from './tenantsApi.js';
 import { photoToDataUrl } from './photoResize.js';
@@ -16,6 +17,14 @@ export function ProfilePage({ api, lang, me, onChange, email = null, signOutLabe
   const fileRef = useRef(null);
   useEffect(() => { setForm(formOf(me)); }, [me]);
 
+  // the active insurer and role (switch here when you belong to several), always shown
+  const insurer = (
+    <section className="card insurer">
+      <h2>{x.insurer}</h2>
+      <p className="muted small">{x.insurerHelp}</p>
+      <TenantSwitcher lang={lang} />
+    </section>
+  );
   // signing out is always reachable here, even while (or if) the profile does not load
   const session = onSignOut && (
     <section className="card session">
@@ -24,7 +33,7 @@ export function ProfilePage({ api, lang, me, onChange, email = null, signOutLabe
       <button type="button" className="danger" onClick={onSignOut}>{signOutLabel}</button>
     </section>
   );
-  if (!me) return <main className="profile"><section className="card"><h1>{x.title}</h1><p className="muted">{x.loading}</p></section>{session}</main>;
+  if (!me) return <main className="profile"><section className="card"><h1>{x.title}</h1><p className="muted">{x.loading}</p></section>{insurer}{session}</main>;
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const dirty = FIELDS.some((f) => (form[f] || '') !== ((me && me[f]) || ''));
@@ -76,6 +85,8 @@ export function ProfilePage({ api, lang, me, onChange, email = null, signOutLabe
         </div>
         <Feedback at="photo" />
       </section>
+
+      {insurer}
 
       <form className="card" onSubmit={save}>
         <h2>{x.identity}</h2>
