@@ -181,8 +181,42 @@ function validateRuleConfig(config, { line = 'motor' } = {}) {
   // (A template is valid on its own, so its errors here come from these rules: a missing table or limit amount,
   // a plan with no base premium, a required field nobody asks for.)
   errors.push(...validateProduct(productOf(config), config));
+  checkConditionsAgainstProduct(config, errors);
 
   return { ok: errors.length === 0, errors };
+}
+
+/**
+ * The rules' conditions name answers of the product: each field must be asked (or derived), and a value
+ * compared with a choice must be one of its choices. Renaming or removing a question or a choice in the
+ * product editor is refused while a rule still uses it, instead of the rule silently never matching.
+ */
+function checkConditionsAgainstProduct(config, errors) {
+  const product = productOf(config);
+  if (!product || !Array.isArray(product.questions)) return;
+  const questions = new Map(product.questions.filter((q) => isPlainObject(q) && typeof q.id === 'string').map((q) => [q.id, q]));
+  const derived = new Set((product.derived || []).filter(isPlainObject).map((d) => d.id));
+  const walk = (cond, path, rule) => {
+    if (!isPlainObject(cond)) return;
+    if (Array.isArray(cond.all)) { cond.all.forEach((c, i) => walk(c, `${path}.all[${i}]`, rule)); return; }
+    if (Array.isArray(cond.any)) { cond.any.forEach((c, i) => walk(c, `${path}.any[${i}]`, rule)); return; }
+    if ('not' in cond) { walk(cond.not, `${path}.not`, rule); return; }
+    if (typeof cond.field !== 'string') return;
+    const q = questions.get(cond.field);
+    if (!q && !derived.has(cond.field)) { errors.push({ path: `${path}.field`, message: `the rule ${rule} uses "${cond.field}", which no question of the product collects` }); return; }
+    if (!q || !['eq', 'ne', 'in', 'nin'].includes(cond.op)) return;
+    const values = Array.isArray(cond.value) ? cond.value : [cond.value];
+    if (q.type === 'choice' && Array.isArray(q.choices)) {
+      const allowed = new Set(q.choices.filter(isPlainObject).map((c) => c.value));
+      for (const v of values) if (!allowed.has(v)) errors.push({ path: `${path}.value`, message: `the rule ${rule} uses "${v}", which is not a choice of "${cond.field}" (${[...allowed].join(', ')})` });
+    } else if (q.type === 'yesno') {
+      if (values.some((v) => typeof v !== 'boolean')) errors.push({ path: `${path}.value`, message: `the rule ${rule}: "${cond.field}" is a yes/no answer, compare it with true or false` });
+    }
+  };
+  const lists = { eligibility: config.eligibility, 'risk.factors': config.risk && config.risk.factors, 'pricing.multipliers': config.pricing && config.pricing.multipliers };
+  for (const [base, list] of Object.entries(lists)) {
+    if (Array.isArray(list)) list.forEach((r, i) => { if (isPlainObject(r)) walk(r.when, `${base}[${i}].when`, r.id || `${base}[${i}]`); });
+  }
 }
 
 /** A list of { id, when, ... } rules: unique ids, valid conditions, then the caller's own checks. */

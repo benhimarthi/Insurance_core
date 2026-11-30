@@ -1,6 +1,6 @@
 // Texts of the rules form, and the words used to show conditions in plain language.
 const FR = {
-  views: { form: 'Formulaire', json: 'JSON' },
+  views: { form: 'Formulaire', product: 'Questions et documents', json: 'JSON' },
   jsonFirst: 'Le JSON contient une erreur : corrigez-la dans la vue JSON pour revenir au formulaire.',
   showJson: 'Ouvrir la vue JSON',
   conditionsHint: 'Pour ajouter une règle ou modifier une condition, utilisez la vue JSON.',
@@ -42,7 +42,7 @@ const FR = {
 };
 
 const EN = {
-  views: { form: 'Form', json: 'JSON' },
+  views: { form: 'Form', product: 'Questions and documents', json: 'JSON' },
   jsonFirst: 'The JSON has an error: fix it in the JSON view to come back to the form.',
   showJson: 'Open the JSON view',
   conditionsHint: 'To add a rule or change a condition, use the JSON view.',

@@ -358,3 +358,31 @@ test('adding a product: the editor gets the home template, saving it starts sell
   assert.strictEqual(loaded.config.line, 'motor');
   assert.strictEqual(loaded.configs.home.version, homeRules.version);
 });
+
+test('rules: a question or a choice the rules still use cannot be renamed or removed in the product', () => {
+  const { TEMPLATES } = require('../src/shared/product');
+  const withProduct = { ...clone(template), product: clone(TEMPLATES.motor) };
+  assert.deepStrictEqual(validateRuleConfig(withProduct).errors, []);
+
+  const renamedChoice = clone(withProduct);
+  renamedChoice.product.questions.find((q) => q.id === 'vehicle.usage').choices.find((c) => c.value === 'taxi').value = 'taxi_ville';
+  const e1 = validateRuleConfig(renamedChoice).errors;
+  assert.deepStrictEqual(e1.map((e) => e.path), ['eligibility[3].when.value']);
+  assert.match(e1[0].message, /COMMERCIAL_USE uses "taxi", which is not a choice of "vehicle.usage"/);
+
+  const removed = clone(withProduct);
+  removed.requiredFields = removed.requiredFields.filter((f) => f !== 'vehicle.category');
+  removed.product.questions = removed.product.questions.filter((q) => q.id !== 'vehicle.category');
+  const e2 = validateRuleConfig(removed).errors.map((e) => e.path);
+  for (const p of ['eligibility[4].when.field', 'pricing.multipliers[0].when.field', 'pricing.multipliers[1].when.field']) assert.ok(e2.includes(p), `expected ${p} in ${e2}`);
+
+  const yesno = clone(withProduct);
+  yesno.eligibility[1].when.value = 'oui';
+  assert.ok(validateRuleConfig(yesno).errors.some((e) => e.path === 'eligibility[1].when.value' && /yes\/no/.test(e.message)));
+
+  const reworded = clone(withProduct); // wording, order and new choices are free
+  reworded.product.questions[0].ask.fr = 'Votre âge ?';
+  reworded.product.questions.reverse();
+  reworded.product.questions.find((q) => q.id === 'vehicle.usage').choices.push({ value: 'driving_school', labels: { fr: 'Auto-école' } });
+  assert.deepStrictEqual(validateRuleConfig(reworded).errors, []);
+});

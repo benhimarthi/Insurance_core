@@ -74,6 +74,10 @@ Each editor shows the rules two ways, editing the same draft:
 - **Form**: the values changed day to day (prices, fees, multipliers, risk points and thresholds, eligibility
   outcomes and messages, city zones, documents, policy, payment, limits, branding); conditions are shown in plain
   language, and errors appear under their field.
+- **Questions et documents**: what the chat asks (wording in French, English and Darija, answer type, limits,
+  choices and the words that pick them, order) and the documents it can ask for (name, information read on
+  each). A product starts on the platform's questions; *Personnaliser* gives the insurer its own copy, and a
+  question or choice still used by a rule cannot be renamed or removed.
 - **JSON**: everything, including adding rules and changing conditions.
 Then:
 - **Check** runs the same validator as a save; errors are listed by path (`risk.referAt`, ...).

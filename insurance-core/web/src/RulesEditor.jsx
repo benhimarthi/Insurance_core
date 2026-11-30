@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { texts } from './texts.js';
 import { messageOf, reasonOf } from './tenantsApi.js';
 import { RulesForm } from './RulesForm.jsx';
+import { ProductEditor } from './ProductEditor.jsx';
 import { formText } from './rulesFormText.js';
 
 const pretty = (config) => (config ? JSON.stringify(config, null, 2) : '{\n}');
@@ -161,7 +162,7 @@ export function RulesEditor({ api, tenantId, rules, canWrite, lang, onSaved = nu
       {notSold && <p className="feedback ok">{canWrite ? x.notSold : x.notSoldReadOnly}</p>}
 
       <div className="view-switch" role="tablist" aria-label={x.title(productName)}>
-        {['form', 'json'].map((v) => (
+        {['form', 'product', 'json'].map((v) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'active' : ''} onClick={() => chooseView(v)}>{fx.views[v]}</button>
         ))}
       </div>
@@ -169,6 +170,10 @@ export function RulesEditor({ api, tenantId, rules, canWrite, lang, onSaved = nu
       {view === 'form' && (draft.error
         ? <div className="feedback error"><p>{fx.jsonFirst}</p><button type="button" onClick={() => chooseView('json')}>{fx.showJson}</button></div>
         : <RulesForm config={draft.value} product={rules.product} onChange={(next) => setText(pretty(next))} readOnly={!canWrite || busy} errors={fieldErrors} lang={lang} />)}
+
+      {view === 'product' && (draft.error
+        ? <div className="feedback error"><p>{fx.jsonFirst}</p><button type="button" onClick={() => chooseView('json')}>{fx.showJson}</button></div>
+        : <ProductEditor config={draft.value} definition={rules.product && rules.product.platform} onChange={(next) => setText(pretty(next))} readOnly={!canWrite || busy} errors={fieldErrors} lang={lang} />)}
 
       {view === 'json' && (
         <textarea

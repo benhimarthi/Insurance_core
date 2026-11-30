@@ -59,8 +59,11 @@ A second product, home insurance (`config/products/home.json`), runs on the same
 several products, each with its own rules (`tenants/{t}/configs/{line}`). The tenant loader returns them all
 (`configs`); the chat picks the product from the customer's words, or asks, with the products' own names and
 keywords; a case records its `line`, and `configFor(loaded, case.line)` gives the rules every later step uses.
-Next steps of this work: an editor for the definition in *Assureur et règles*, and importing an insurer's PDF
-into a draft definition.
+*Assureur et règles* edits the definition without JSON (view *Questions et documents*: the product's name and
+first message, each question's wording in each language, answer type, limits and choices, each document's
+name and the information read on it). The rules' conditions are checked against it on save: a question or a
+choice a rule still uses cannot be renamed or removed. Checks, limits and policy lines stay in the JSON view.
+Next step of this work: importing an insurer's PDF into a draft definition.
 
 ## Ports between modules
 The conversation module asks for `underwriting` (the rules engine), `documents` (document checks) and

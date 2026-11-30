@@ -5,13 +5,17 @@ const { validateRuleConfig, normalizeRuleConfig } = require('../../domain/ruleCo
 const { adminEvent } = require('../../domain/adminEvent');
 const { requireTenantId, requireLine, requireNote, assertValidConfig, tenantNotFound } = require('./common');
 const { makeStartingConfig } = require('./startingConfig');
-const { documentsOf, nameOf, productOf } = require('../../../../shared/product');
+const { documentsOf, nameOf, productOf, TEMPLATES, lineOf } = require('../../../../shared/product');
 
 /** What the editor shows about the product of these rules: its name, its documents, how it words each answer. */
 const productSummary = (config) => ({
   name: nameOf(config),
   documents: documentsOf(config).map((d) => ({ type: d.type, label: d.label })),
   answers: Object.fromEntries((productOf(config).questions || []).filter((q) => q && q.id && q.ask).map((q) => [q.id, q.ask])),
+  // the definition in use: the insurer's own (config.product), or the platform's template for the line
+  definition: productOf(config),
+  own: !!(config && config.product),
+  platform: TEMPLATES[lineOf(config)] || null, // the platform's template, to start from or go back to
 });
 
 const VERSIONS_LIMIT = 50;
