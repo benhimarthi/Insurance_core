@@ -6,9 +6,10 @@ import { RulesEditor } from './RulesEditor.jsx';
 import { WhatsAppPanel } from './WhatsAppPanel.jsx';
 import { WhatsAppAdminCard } from './WhatsAppAdminCard.jsx';
 import { PlatformReadGate } from './PlatformReadGate.jsx';
+import { ImportCard } from './ImportCard.jsx';
 
 /** The active insurer: its identity (managed by the platform team) and its rules. */
-export function SettingsPage({ api, whatsappApi = null, lang }) {
+export function SettingsPage({ api, whatsappApi = null, importApi = null, lang }) {
   const x = texts(lang).settings;
   const common = texts(lang).common;
   const { active, can } = useTenants();
@@ -52,7 +53,7 @@ export function SettingsPage({ api, whatsappApi = null, lang }) {
       </section>
       {whatsappApi && can('tenants:manage') && <PlatformReadGate permission="tenants:manage" lang={lang}><WhatsAppPanel key={tenantId} api={whatsappApi} tenantId={tenantId} lang={lang} /></PlatformReadGate>}
       {whatsappApi && !can('tenants:manage') && can('channel:manage') && <WhatsAppAdminCard key={tenantId} api={whatsappApi} tenantId={tenantId} lang={lang} />}
-      <ProductRules api={api} tenantId={tenantId} products={products || [{ line: 'motor', active: true, revision: rules.revision }]} canWrite={can('config:write')} lang={lang} onSaved={load} />
+      <ProductRules api={api} importApi={importApi} can={can} tenantId={tenantId} products={products || [{ line: 'motor', active: true, revision: rules.revision }]} canWrite={can('config:write')} lang={lang} onSaved={load} />
     </main>
   );
 }
@@ -61,7 +62,7 @@ export function SettingsPage({ api, whatsappApi = null, lang }) {
  * The rules of each product the insurer sells (car, home), one tab per product the platform offers.
  * A product not sold yet opens on the platform's starting rules; saving them starts selling it.
  */
-function ProductRules({ api, tenantId, products, canWrite, lang, onSaved }) {
+function ProductRules({ api, importApi, can, tenantId, products, canWrite, lang, onSaved }) {
   const x = texts(lang).rules;
   const common = texts(lang).common;
   const [line, setLine] = useState(() => {
@@ -95,6 +96,7 @@ function ProductRules({ api, tenantId, products, canWrite, lang, onSaved }) {
       )}
       {error && <p role="alert" className="dash-error">{messageOf(error, lang)}</p>}
       {!error && !rules && <p className="muted">{common.loading}</p>}
+      {rules && importApi && <ImportCard key={`imp:${tenantId}:${line}`} api={importApi} tenantId={tenantId} line={line} live={rules} can={can} lang={lang} onPublished={onSaved} />}
       {rules && <RulesEditor key={`${tenantId}:${line}:${rules.revision}`} api={api} tenantId={tenantId} rules={rules} canWrite={canWrite} lang={lang} onSaved={onSaved} />}
     </>
   );

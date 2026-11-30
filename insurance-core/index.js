@@ -30,7 +30,7 @@ const { getAppCheck } = require('firebase-admin/app-check');
 
 const { resolveEnabledModules } = require('./src/server/enabledModules');
 const { createAuthModule } = require('./src/modules/auth');
-const { createTenantsModule, createTenantLoader } = require('./src/modules/tenants');
+const { createTenantsModule, createTenantLoader, validateRuleConfig, SUPPORTED_LINES } = require('./src/modules/tenants');
 const { createConversationModule, createConversationCleanup, createFirestoreRateLimiter, createLlmExtractor, createLlmAssistant } = require('./src/modules/conversation');
 const { createDocumentsModule, createVisionDocumentReader, createDemoDocumentReader } = require('./src/modules/documents');
 const { createUnderwritingModule, evaluateCase } = require('./src/modules/underwriting');
@@ -40,6 +40,7 @@ const { createVerificationModule, createVerifier } = require('./src/modules/veri
 const { createWhatsAppModule, createProviders, createCipher, createFirestoreSettingsStore } = require('./src/modules/whatsapp');
 const { createAlertsModule, createResendMailer, createFirestoreAlertStore, createFirestoreErrorCounter, withErrorCounting } = require('./src/modules/alerts');
 const { createProfileModule, createFirestoreProfileStore, createFirebaseNameSync } = require('./src/modules/profile');
+const { createProductImportModule, createFirestoreDraftStore, createPdfExtractor } = require('./src/modules/productImport');
 const { announceDecision, policyResentMessage, PAY } = require('./src/modules/conversation');
 const { createRepository } = require('./src/server/repository');
 const { createGemini } = require('./src/adapters/gemini');
@@ -63,7 +64,8 @@ const REQUIRE_MFA = defineString('REQUIRE_MFA', { default: 'true' }); // needs I
  * `payment` (provider webhook, demo checkout; issues policies through the policy module),
  * `verification` (the public page behind each policy's QR code), `whatsapp` (the WhatsApp channel of
  * every insurer: webhook, delivery job, settings callable), `alerts` (e-mails when a number is down,
- * messages are undeliverable or errors spike), `profile` (each staff member's own profile), or `all` (the default).
+ * messages are undeliverable or errors spike), `profile` (each staff member's own profile), `productImport`
+ * (an insurer's PDF read into a draft of its rules, approved by someone else), or `all` (the default).
  * See src/server/enabledModules.js for why it also reads the .env file itself.
  * The Firebase CLI checks every secret index.js declares, even with `--only functions:<name>`, so a
  * module whose secrets do not exist yet must not be defined at all.
@@ -80,6 +82,7 @@ const SECRETS_OF = {
   // the webhook runs the conversation (Gemini, phone pepper); the key decrypts each insurer's provider keys
   whatsapp: ['WHATSAPP_SECRETS_KEY', 'GEMINI_API_KEY', 'PHONE_PEPPER'],
   alerts: ['RESEND_API_KEY'], // Resend (resend.com): the e-mails
+  productImport: ['GEMINI_API_KEY'], // reads the insurer's PDF
 };
 const SECRET = {};
 for (const [mod, names] of Object.entries(SECRETS_OF)) {
@@ -93,10 +96,10 @@ const whatsappKey = () => (moduleEnabled('whatsapp') ? [SECRET.WHATSAPP_SECRETS_
 // Params, declared only when a module that uses them is enabled, like secrets (in a non-interactive
 // deploy the CLI wants a value in .env.<project> for every declared param).
 const CONVERSATION_RUNS = ['conversation', 'whatsapp'].some(moduleEnabled); // the WhatsApp webhook runs the conversation too
-const GEMINI_MODEL = CONVERSATION_RUNS ? defineString('GEMINI_MODEL', { default: 'gemini-2.5-flash' }) : null;
+const GEMINI_MODEL = CONVERSATION_RUNS || moduleEnabled('productImport') ? defineString('GEMINI_MODEL', { default: 'gemini-2.5-flash' }) : null;
 // Cloud Storage bucket for customer documents and policies. Named explicitly: the "default bucket" the
 // runtime guesses can be the legacy <project>.appspot.com while new projects use <project>.firebasestorage.app.
-const STORAGE_BUCKET = ['conversation', 'underwriting', 'payment', 'whatsapp'].some(moduleEnabled) ? defineString('STORAGE_BUCKET', { default: '' }) : null;
+const STORAGE_BUCKET = ['conversation', 'underwriting', 'payment', 'whatsapp', 'productImport'].some(moduleEnabled) ? defineString('STORAGE_BUCKET', { default: '' }) : null;
 const bucket = () => getStorage(firebaseApp()).bucket(STORAGE_BUCKET.value() || undefined);
 // App Check on the web chat: off | monitor | enforce (see src/modules/conversation/interface/webChatHttp.js)
 const WEBCHAT_APP_CHECK = CONVERSATION_RUNS ? defineString('WEBCHAT_APP_CHECK', { default: 'off' }) : null;
@@ -299,6 +302,29 @@ async function deliverWhatsApp(entries) {
 }
 // Profile module: each staff member's profile. No secrets (Firestore and Firebase Auth only).
 let profileModule;
+let productImportModule;
+function getProductImportModule() {
+  if (!productImportModule) {
+    const tenants = getTenantsModule();
+    const gemini = createGemini({ apiKey: SECRET.GEMINI_API_KEY.value(), model: GEMINI_MODEL.value() });
+    productImportModule = createProductImportModule({
+      authorize: ({ caller, ...rest }) => getAuthModule().authorize({ auth: caller, ...rest }),
+      // the tenants module reads and publishes the rules, as the caller: its own permission checks apply
+      rules: {
+        get: ({ caller, ...rest }) => tenants.getRuleConfig({ auth: caller, ...rest }),
+        publish: ({ caller, ...rest }) => tenants.updateRuleConfig({ auth: caller, ...rest }),
+        validate: (config, line) => validateRuleConfig(config, { line }),
+        lines: SUPPORTED_LINES,
+      },
+      files: createFirebaseStorage(bucket()),
+      extractor: createPdfExtractor({ callModel: gemini.callVision }),
+      store: createFirestoreDraftStore(firestore()),
+      logger: log,
+    });
+  }
+  return productImportModule;
+}
+
 function getProfileModule() {
   if (!profileModule) {
     const auth = getAuthModule();
@@ -376,8 +402,8 @@ const postOnly = (fn) => (req) => (req.method === 'POST' ? fn(req) : { status: 4
 // Callables for the dashboard (Firebase SDK: httpsCallable(functions, name)(data)).
 const authOf = (request) => request.auth && { uid: request.auth.uid, token: request.auth.token };
 
-function callable(handler, { secrets = [] } = {}) {
-  return onCall({ secrets, enforceAppCheck: false /* set true once App Check is configured */ }, async (request) => {
+function callable(handler, { secrets = [], ...options } = {}) {
+  return onCall({ ...options, secrets, enforceAppCheck: false /* set true once App Check is configured */ }, async (request) => {
     try {
       return await handler(request);
     } catch (err) {
@@ -470,6 +496,13 @@ if (moduleEnabled('alerts')) {
     console.log(JSON.stringify({ alerts: await getAlertsModule().runChecks() }));
   });
   exports.alerts = callable((request) => getAlertsModule().handle({ auth: authOf(request), data: request.data }), { secrets: secretsOf('alerts') });
+}
+
+// ---------- productImport module: needs GEMINI_API_KEY (reads the PDF) ----------
+// productImport callable: import a PDF into a draft, edit, submit, approve (someone else) or send back
+if (moduleEnabled('productImport')) {
+  exports.productImport = callable((request) => getProductImportModule().handle({ auth: authOf(request), data: request.data }),
+    { secrets: secretsOf('productImport'), timeoutSeconds: 300, memory: '1GiB', maxInstances: 3 }); // a long document takes a while to read
 }
 
 // ---------- profile module: needs no secrets ----------

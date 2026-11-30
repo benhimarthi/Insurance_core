@@ -63,7 +63,11 @@ keywords; a case records its `line`, and `configFor(loaded, case.line)` gives th
 first message, each question's wording in each language, answer type, limits and choices, each document's
 name and the information read on it). The rules' conditions are checked against it on save: a question or a
 choice a rule still uses cannot be renamed or removed. Checks, limits and policy lines stay in the JSON view.
-Next step of this work: importing an insurer's PDF into a draft definition.
+An insurer's own document can start a change: the `productImport` module has the AI read a PDF (questionnaire,
+underwriting rules, tariff) into a DRAFT of one product's rules, starting from the rules in force and keeping
+their ids. People review what changes and the AI's notes, edit the draft, and submit it; someone with
+`config:write` who did not import, edit or submit it approves it (four eyes), which publishes it through the
+tenants module as a normal revision. A draft based on older rules must be moved onto the new ones first.
 
 ## Ports between modules
 The conversation module asks for `underwriting` (the rules engine), `documents` (document checks) and
