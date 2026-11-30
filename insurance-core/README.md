@@ -63,6 +63,19 @@ First people:
    (and/or `node scripts/grant-platform-role.js <uid> platform_admin` for your team).
 3. Everyone else: invite them from the web app; they open the link, create their account and join.
 
+## Case discussion (discussion module)
+Each case has an internal thread on its page, under **Discussion interne**: staff write to each other there,
+never to the customer. Typing `@` lists the colleagues who can read cases; each one mentioned gets an e-mail
+(sent through Resend, from `ALERTS_FROM`) saying who mentioned them on which case, with a link that opens it
+(`STAFF_APP_URL/#case=<insurer>/<case>`); the message itself is never in the e-mail. Messages can carry up to
+3 files (PDF, JPEG, PNG, WebP, Word, Excel; 5 MB each, 7 MB per message), checked on their content. Messages
+are never edited or deleted, and each one is an entry of the case's history (who, when, how many mentions and
+files). Underwriters, managers and admins write (`case:comment`); auditors read; the platform team has no
+access, as for cases. Files are kept apart from customer uploads (`discussion/...` in Storage), so the
+90-day photo retention never removes them, and a case with a discussion is never deleted as abandoned.
+Resend's test sender (`onboarding@resend.dev`) only delivers to the Resend account's own address: mention
+e-mails to colleagues need a verified domain. A failed e-mail never loses the message (the sender is told).
+
 ## Insurers and their rules (tenants module)
 Each insurer has a rules JSON per product it sells (`motor` for car, `home` for home insurance): questions,
 eligibility, risk, tariff, documents, policy, payment, branding. **Insurer and rules** has a tab per product the

@@ -5,6 +5,7 @@ const PERMISSIONS = Object.freeze([
   'case:read',        // read cases (contains personal data), documents summary and their audit events
   'case:decide',      // approve / adjust / reject a referred case, up to the insurer's premium limit
   'case:decide_high', // the same, without the premium limit
+  'case:comment',     // write in a case's internal discussion (mention colleagues, attach files)
   'audit:read',       // read the audit trail
   'policy:read',      // read issued policies
   'config:read',      // read rules, tariff and settings

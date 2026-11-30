@@ -15,7 +15,7 @@
 
 const { PERMISSIONS } = require('./permissions');
 
-const UNDERWRITER_PERMISSIONS = ['case:read', 'case:decide', 'policy:read', 'config:read'];
+const UNDERWRITER_PERMISSIONS = ['case:read', 'case:decide', 'case:comment', 'policy:read', 'config:read'];
 
 const TENANT_ROLES_LIST = ['tenant_admin', 'underwriter', 'underwriting_manager', 'auditor'];
 
@@ -23,7 +23,7 @@ const ROLES = Object.freeze({
   // Runs the insurer's workspace: people, settings, reconnecting its WhatsApp number. Can SEE cases but cannot decide them.
   tenant_admin: {
     scope: 'tenant', mfa: true,
-    permissions: ['case:read', 'policy:read', 'config:read', 'config:draft', 'members:read', 'members:manage', 'channel:manage'],
+    permissions: ['case:read', 'case:comment', 'policy:read', 'config:read', 'config:draft', 'members:read', 'members:manage', 'channel:manage'],
     grantable: TENANT_ROLES_LIST,
   },
   underwriter: {

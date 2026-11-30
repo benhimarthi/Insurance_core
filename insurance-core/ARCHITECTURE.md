@@ -69,6 +69,11 @@ their ids. People review what changes and the AI's notes, edit the draft, and su
 `config:write` who did not import, edit or submit it approves it (four eyes), which publishes it through the
 tenants module as a normal revision. A draft based on older rules must be moved onto the new ones first.
 
+## Case discussion
+The `discussion` module keeps each case's internal thread (`tenants/{t}/cases/{c}/discussion`), and appends a
+`staff_comment` event to the case's history for each message. It reaches cases, the history, the people who can
+be mentioned (auth module, with profile names) and the mailer through ports wired in `index.js`.
+
 ## Ports between modules
 The conversation module asks for `underwriting` (the rules engine), `documents` (document checks) and
 `payments` through ports. Each is provided by its module's `index.js` (`evaluateCase`,
