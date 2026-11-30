@@ -53,7 +53,7 @@ function renderVerifyPage({ view, lang = 'fr', coverageLabel }) {
   const row = (label, value) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`;
   return page(l, `${view.demo ? `<div class="demo">${t.demo}</div>` : ''}
 <span class="badge" style="background:${COLORS[view.state]}">${t.states[view.state]}</span>
-<dl>${row(t.insurer, view.insurer)}${row(t.policy, view.policyNumber)}${row(t.holder, view.holderInitials)}${row(t.plate, view.plate)}
+<dl>${row(t.insurer, view.insurer)}${row(t.policy, view.policyNumber)}${row(t.holder, view.holderInitials)}${Array.isArray(view.details) ? view.details.map((d) => row(escapeHtml((d.label && (d.label[l] || d.label.fr)) || ''), d.value)).join('') : (view.plate ? row(t.plate, view.plate) : '')}
 ${row(t.cover, coverageLabel || view.coverage)}${row(t.period, `${t.from} ${fmtDate(view.startDate)} ${t.to} ${fmtDate(view.endDate)}`)}</dl>
 <small>${t.check}</small>`);
 }

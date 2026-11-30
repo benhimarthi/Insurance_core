@@ -1,5 +1,5 @@
 {
-  "_note": "The car insurance product: what the assistant asks (questions, in order; a field already answered is skipped), the documents it can ask for (fields read from each, date rules), and the checks between documents and answers (mismatches send the case to an underwriter).",
+  "_note": "The car insurance product: what the assistant asks (questions, in order; a field already answered is skipped), the documents it can ask for (fields read from each, date rules), and the checks between documents and answers (mismatches send the case to an underwriter); how the premium reads the answers (the plan, the insured amount), the limits above which a person decides, and what the policy shows about what is insured (lines marked public also appear on the QR verification page). The tariff figures themselves are in the insurer's rules (pricing).",
   "line": "motor",
   "questions": [
     {
@@ -413,5 +413,69 @@
       },
       "message": "The registered owner differs from the person on the ID document."
     }
-  ]
+  ],
+  "pricing": {
+    "planField": "coverage",
+    "amountField": "vehicle.value",
+    "amountLabel": "Vehicle value"
+  },
+  "limits": [
+    {
+      "code": "VALUE_LIMIT",
+      "field": "vehicle.value",
+      "max": {
+        "rule": "escalation.maxAutoVehicleValue"
+      },
+      "message": "Vehicle value exceeds the automatic limit ({limit} {currency})."
+    }
+  ],
+  "policy": {
+    "documentTitle": {
+      "fr": "Conditions particulières - Assurance auto",
+      "en": "Policy schedule - Motor insurance"
+    },
+    "holder": {
+      "document": "national_id",
+      "field": "fullName"
+    },
+    "subject": {
+      "title": {
+        "fr": "Véhicule",
+        "en": "Vehicle"
+      },
+      "items": [
+        {
+          "key": "plate",
+          "label": {
+            "fr": "Immatriculation",
+            "en": "Registration plate"
+          },
+          "from": [
+            {
+              "document": "vehicle_registration",
+              "field": "plate"
+            }
+          ],
+          "public": true
+        },
+        {
+          "key": "makeModel",
+          "label": {
+            "fr": "Marque / modèle",
+            "en": "Make / model"
+          },
+          "from": [
+            {
+              "document": "vehicle_registration",
+              "field": "make"
+            },
+            {
+              "document": "vehicle_registration",
+              "field": "model"
+            }
+          ]
+        }
+      ]
+    }
+  }
 }

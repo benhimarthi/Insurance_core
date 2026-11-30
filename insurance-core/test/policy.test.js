@@ -242,3 +242,45 @@ test('PDF generation survives characters the built-in font cannot print', async 
   });
   assert.strictEqual(Buffer.from(bytes).subarray(0, 4).toString(), '%PDF');
 });
+
+test('policy from the product definition: a home product needs no code', async () => {
+  const product = {
+    policy: {
+      holder: { document: 'owner_id', field: 'fullName' },
+      subject: { title: { fr: 'Logement', en: 'Home' }, items: [
+        { key: 'address', label: { fr: 'Adresse', en: 'Address' }, from: [{ document: 'deed', field: 'street' }, { document: 'deed', field: 'city' }] },
+        { key: 'ref', label: { fr: 'Référence', en: 'Reference' }, from: [{ document: 'deed', field: 'ref' }], public: true },
+        { key: 'floor', label: { fr: 'Étage', en: 'Floor' }, from: [{ document: 'deed', field: 'floor' }] }] },
+    },
+    pricing: { planField: 'home.plan', amountField: 'home.value' },
+  };
+  const homeConfig = { ...config, product };
+  const caseDoc = {
+    id: 'c2', tenantId: 't', line: 'home', input: { home: { plan: 'tiers' } },
+    engineResult: { status: 'accept', configVersion: 'v1', premium: { total: 1350, breakdown: [{ step: 'fee', amount: 150 }] } },
+    documents: { owner_id: { fields: { fullName: 'Sara Idrissi' } }, deed: { fields: { street: '12 rue X', city: 'Rabat', ref: 'LOG-77' } } },
+  };
+  const draft = buildPolicyDraft({ caseDoc, config: homeConfig, now: NOW });
+  assert.strictEqual(draft.holder.fullName, 'Sara Idrissi');
+  assert.strictEqual(draft.coverage, 'tiers');
+  assert.deepStrictEqual(draft.subject.items.map((i) => [i.key, i.value, i.public]), [['address', '12 rue X Rabat', false], ['ref', 'LOG-77', true]], 'empty lines are left out');
+  assert.strictEqual(draft.vehicle, undefined);
+  assert.throws(() => buildPolicyDraft({ caseDoc: { ...caseDoc, documents: { owner_id: caseDoc.documents.owner_id } }, config: homeConfig, now: NOW }), /deed/);
+  if (HAS_PDFTOTEXT) {
+    const text = pdfText(await generatePolicyPdf({ policy: { ...draft, policyNumber: 'POL-H-1', issuedAt: NOW.toISOString() }, payment: null, branding: config.branding, coverageInfo: config.coverageInfo, language: 'fr' }));
+    assert.ok(/logement/i.test(text) && text.includes('12 rue X Rabat') && text.includes('LOG-77'));
+    assert.ok(!/véhicule|immatriculation|assurance auto/i.test(text));
+    assert.ok(text.includes('CONDITIONS PARTICULIÈRES'));
+  }
+});
+
+test('car policy: plate and make/model come from the carte grise, as before', () => {
+  const draft = buildPolicyDraft({
+    caseDoc: { id: 'c3', tenantId: 't', line: 'motor', input: { coverage: 'tiers' },
+      engineResult: { status: 'accept', configVersion: 'v1', premium: { total: 1350, breakdown: [{ step: 'fee', amount: 150 }] } },
+      documents: { national_id: { fields: { fullName: 'A B' } }, vehicle_registration: { fields: { plate: '1-A-1', make: 'Dacia', model: 'Sandero' } } } },
+    config, now: NOW,
+  });
+  assert.deepStrictEqual(draft.subject.items.map((i) => [i.key, i.value, i.public]), [['plate', '1-A-1', true], ['makeModel', 'Dacia Sandero', false]]);
+  assert.strictEqual(draft.vehicle.plate, '1-A-1');
+});
