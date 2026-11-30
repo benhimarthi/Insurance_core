@@ -1,0 +1,417 @@
+{
+  "_note": "The home insurance product (multirisque habitation): what the assistant asks, the documents it can ask for and the checks between them, how the premium reads the answers, the limits above which a person decides, and what the policy shows. The tariff figures themselves are in the insurer's rules (pricing).",
+  "line": "home",
+  "name": {
+    "fr": "Assurance habitation",
+    "en": "Home insurance",
+    "darija": "تأمين الدار"
+  },
+  "keywords": [
+    "habitation",
+    "maison",
+    "appartement",
+    "logement",
+    "villa",
+    "domicile",
+    "home",
+    "house",
+    "flat",
+    "apartment",
+    "dar",
+    "الدار",
+    "دار",
+    "السكن",
+    "شقة"
+  ],
+  "intro": {
+    "fr": "Bonjour ! Je vais vous aider à obtenir une offre d’assurance habitation. Quelques questions rapides :",
+    "en": "Hello! I will help you get a home insurance quote. A few quick questions:",
+    "darija": "مرحبا! غادي نعاونك تاخد عرض ديال تأمين الدار. غير شي أسئلة قصار:"
+  },
+  "questions": [
+    {
+      "id": "property.type",
+      "type": "choice",
+      "ask": {
+        "fr": "Quel type de logement ?",
+        "en": "What type of home?",
+        "darija": "شنو نوع السكن؟"
+      },
+      "choices": [
+        {
+          "value": "apartment",
+          "labels": {
+            "fr": "Appartement",
+            "en": "Apartment",
+            "darija": "شقة"
+          },
+          "keywords": [
+            "appartement",
+            "appart",
+            "apartment",
+            "flat",
+            "شقة"
+          ]
+        },
+        {
+          "value": "house",
+          "labels": {
+            "fr": "Maison",
+            "en": "House",
+            "darija": "دار"
+          },
+          "keywords": [
+            "maison",
+            "house",
+            "دار"
+          ]
+        },
+        {
+          "value": "villa",
+          "labels": {
+            "fr": "Villa",
+            "en": "Villa",
+            "darija": "فيلا"
+          },
+          "keywords": [
+            "villa",
+            "فيلا"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "property.occupancy",
+      "type": "choice",
+      "ask": {
+        "fr": "Vous êtes propriétaire ou locataire ?",
+        "en": "Do you own or rent it?",
+        "darija": "واش نتا مالك ولا كاري؟"
+      },
+      "choices": [
+        {
+          "value": "owner",
+          "labels": {
+            "fr": "Propriétaire",
+            "en": "Owner",
+            "darija": "مالك"
+          },
+          "keywords": [
+            "proprietaire",
+            "owner",
+            "own",
+            "mine",
+            "مالك",
+            "ديالي"
+          ]
+        },
+        {
+          "value": "tenant",
+          "labels": {
+            "fr": "Locataire",
+            "en": "Tenant",
+            "darija": "كاري"
+          },
+          "keywords": [
+            "locataire",
+            "location",
+            "loue",
+            "tenant",
+            "rent",
+            "كاري",
+            "كراء"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "property.mainResidence",
+      "type": "yesno",
+      "ask": {
+        "fr": "Est-ce votre résidence principale ? (oui/non)",
+        "en": "Is it your main home? (yes/no)",
+        "darija": "واش هادي هي الدار اللي ساكن فيها ديما؟ (إيه/لا)"
+      }
+    },
+    {
+      "id": "property.surface",
+      "type": "number",
+      "min": 10,
+      "max": 5000,
+      "integer": true,
+      "ask": {
+        "fr": "Quelle est la surface habitable, en m² ?",
+        "en": "What is the living area, in m²?",
+        "darija": "شحال المساحة ديال السكن بالمتر مربع؟"
+      }
+    },
+    {
+      "id": "property.ageYears",
+      "type": "number",
+      "min": 0,
+      "max": 300,
+      "integer": true,
+      "ask": {
+        "fr": "Quel âge a le bâtiment, en années ? (0 si neuf)",
+        "en": "How old is the building, in years? (0 if new)",
+        "darija": "شحال عندو فالعمر البني بالسنين؟ (0 إلا كان جديد)"
+      }
+    },
+    {
+      "id": "location.city",
+      "type": "text",
+      "maxLength": 60,
+      "ask": {
+        "fr": "Dans quelle ville se trouve le logement ?",
+        "en": "In which city is the home?",
+        "darija": "فأي مدينة كاين السكن؟"
+      }
+    },
+    {
+      "id": "contents.value",
+      "type": "number",
+      "min": 0,
+      "max": 20000000,
+      "ask": {
+        "fr": "Quelle est la valeur approximative de vos biens (meubles, électroménager, objets), en dirhams ?",
+        "en": "What is the approximate value of your belongings (furniture, appliances, items), in dirhams?",
+        "darija": "شحال تقريبا قيمة الحوايج ديالك (الأثاث، الأجهزة...) بالدرهم؟"
+      }
+    },
+    {
+      "id": "property.hasAlarm",
+      "type": "yesno",
+      "ask": {
+        "fr": "Le logement a-t-il une alarme ou une porte blindée ? (oui/non)",
+        "en": "Does the home have an alarm or a reinforced door? (yes/no)",
+        "darija": "واش فالسكن كاين إنذار ولا باب مصفح؟ (إيه/لا)"
+      }
+    },
+    {
+      "id": "claims.last3Years",
+      "type": "number",
+      "min": 0,
+      "max": 20,
+      "integer": true,
+      "ask": {
+        "fr": "Combien de sinistres habitation avez-vous déclarés ces 3 dernières années ? (0 si aucun)",
+        "en": "How many home insurance claims have you made in the last 3 years? (0 if none)",
+        "darija": "شحال من مرة صرحتي بشي ضرر فالدار فـ 3 سنين لخرين؟ (0 إلا ما كانت حتى وحدة)"
+      }
+    },
+    {
+      "id": "coverage",
+      "type": "choice",
+      "ask": {
+        "fr": "Quelle formule souhaitez-vous ?",
+        "en": "Which cover would you like?",
+        "darija": "أش من تغطية بغيتي؟"
+      },
+      "choices": [
+        {
+          "value": "essentielle",
+          "labels": {
+            "fr": "Essentielle (incendie, dégâts des eaux, responsabilité civile)",
+            "en": "Essential (fire, water damage, liability)",
+            "darija": "الأساسية (العافية، الما، المسؤولية المدنية)"
+          },
+          "keywords": [
+            "essentielle",
+            "essentiel",
+            "base",
+            "basique",
+            "essential",
+            "basic",
+            "الأساسية"
+          ]
+        },
+        {
+          "value": "confort",
+          "labels": {
+            "fr": "Confort (Essentielle + vol et bris de glace)",
+            "en": "Comfort (Essential + theft and glass breakage)",
+            "darija": "الراحة (الأساسية + السرقة والزجاج)"
+          },
+          "keywords": [
+            "confort",
+            "complete",
+            "complet",
+            "comfort",
+            "full",
+            "الراحة",
+            "شامل"
+          ]
+        }
+      ]
+    }
+  ],
+  "derived": [
+    {
+      "id": "location.riskZone",
+      "from": "location.city",
+      "lookup": "zoneMap",
+      "fallbackKey": "default",
+      "default": "medium"
+    }
+  ],
+  "documents": [
+    {
+      "type": "national_id",
+      "label": {
+        "fr": "Carte nationale d’identité",
+        "en": "National ID card",
+        "darija": "البطاقة الوطنية"
+      },
+      "fields": [
+        {
+          "name": "fullName",
+          "type": "text"
+        },
+        {
+          "name": "birthDate",
+          "type": "date",
+          "rule": "past"
+        },
+        {
+          "name": "expiryDate",
+          "type": "date",
+          "rule": "notExpired"
+        }
+      ]
+    },
+    {
+      "type": "proof_of_address",
+      "label": {
+        "fr": "Titre de propriété, contrat de bail ou facture d’eau/électricité",
+        "en": "Title deed, lease or water/electricity bill",
+        "darija": "رسم الملكية، عقد الكراء ولا فاتورة الما/الضو"
+      },
+      "fields": [
+        {
+          "name": "holderName",
+          "type": "text",
+          "label": {
+            "fr": "Titulaire",
+            "en": "Holder"
+          }
+        },
+        {
+          "name": "address",
+          "type": "text",
+          "label": {
+            "fr": "Adresse",
+            "en": "Address"
+          }
+        },
+        {
+          "name": "city",
+          "type": "text",
+          "optional": true,
+          "label": {
+            "fr": "Ville",
+            "en": "City"
+          }
+        },
+        {
+          "name": "issueDate",
+          "type": "date",
+          "rule": "notFuture",
+          "optional": true,
+          "label": {
+            "fr": "Date du document",
+            "en": "Document date"
+          }
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "code": "HOLDER_MISMATCH",
+      "type": "namesMatch",
+      "a": {
+        "document": "national_id",
+        "field": "fullName"
+      },
+      "b": {
+        "document": "proof_of_address",
+        "field": "holderName"
+      },
+      "minSimilarity": {
+        "rule": "documents.nameSimilarityMin",
+        "default": 0.5
+      },
+      "message": "The name on the proof of address differs from the person on the ID document."
+    }
+  ],
+  "pricing": {
+    "planField": "coverage",
+    "amountField": "contents.value",
+    "amountLabel": "Contents value"
+  },
+  "limits": [
+    {
+      "code": "CONTENTS_LIMIT",
+      "field": "contents.value",
+      "max": {
+        "rule": "escalation.maxAutoContentsValue",
+        "default": 500000
+      },
+      "message": "Contents value exceeds the automatic limit ({limit} {currency})."
+    },
+    {
+      "code": "SURFACE_LIMIT",
+      "field": "property.surface",
+      "max": {
+        "rule": "escalation.maxAutoSurface",
+        "default": 400
+      },
+      "message": "Living area exceeds the automatic limit ({limit} m²)."
+    }
+  ],
+  "policy": {
+    "documentTitle": {
+      "fr": "Conditions particulières - Multirisque habitation",
+      "en": "Policy schedule - Home insurance"
+    },
+    "holder": {
+      "document": "national_id",
+      "field": "fullName"
+    },
+    "subject": {
+      "title": {
+        "fr": "Logement assuré",
+        "en": "Insured home"
+      },
+      "items": [
+        {
+          "key": "address",
+          "label": {
+            "fr": "Adresse",
+            "en": "Address"
+          },
+          "from": [
+            {
+              "document": "proof_of_address",
+              "field": "address"
+            }
+          ]
+        },
+        {
+          "key": "city",
+          "label": {
+            "fr": "Ville",
+            "en": "City"
+          },
+          "from": [
+            {
+              "document": "proof_of_address",
+              "field": "city"
+            }
+          ],
+          "public": true
+        }
+      ]
+    }
+  }
+}

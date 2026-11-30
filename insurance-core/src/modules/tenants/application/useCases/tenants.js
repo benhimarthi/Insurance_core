@@ -1,8 +1,10 @@
 'use strict';
 
 const { AppError } = require('../../../../shared/errors');
-const { normalizeName, isValidName, isValidStatus, prefixFromId, tenantSummary } = require('../../domain/tenant');
-const { normalizeRuleConfig } = require('../../domain/ruleConfig');
+const { normalizeName, isValidName, isValidStatus, tenantSummary } = require('../../domain/tenant');
+const { normalizeRuleConfig, SUPPORTED_LINES } = require('../../domain/ruleConfig');
+const { nameOf } = require('../../../../shared/product');
+const { makeStartingConfig } = require('./startingConfig');
 const { adminEvent } = require('../../domain/adminEvent');
 const { requireTenantId, requireNote, assertValidConfig, tenantNotFound } = require('./common');
 
@@ -10,27 +12,21 @@ const { requireTenantId, requireNote, assertValidConfig, tenantNotFound } = requ
  * Insurer lifecycle: create, rename, demo flag, suspend/reactivate, web chat key.
  * Needs `tenants:manage` (platform team only). Reading an insurer needs `config:read`.
  */
-function makeTenantUseCases({ authorizer, store, keys, clock, configTemplate }) {
+function makeTenantUseCases({ authorizer, store, keys, clock, configTemplate, configTemplates = {} }) {
+  const startingConfig = makeStartingConfig({ ...configTemplates, ...(configTemplate ? { motor: configTemplate } : {}) });
   async function getTenant({ caller, tenantId, reason }) {
     requireTenantId(tenantId);
     await authorizer.authorize({ caller, tenantId, permission: 'config:read', reason });
     const t = await store.getTenant(tenantId);
     if (!t) throw tenantNotFound();
-    const rules = await store.getRuleConfig(tenantId, 'motor');
+    const all = await Promise.all(SUPPORTED_LINES.map((line) => store.getRuleConfig(tenantId, line)));
+    const rules = all[SUPPORTED_LINES.indexOf('motor')];
     return {
       tenant: tenantSummary(tenantId, t),
       rules: rules ? { line: 'motor', ...rules } : { line: 'motor', config: null, revision: 0, updatedAt: null, updatedBy: null, updatedByEmail: null },
+      // the products this insurer sells (rules saved) and those it could add (a platform template exists)
+      products: SUPPORTED_LINES.map((line, i) => ({ line, active: !!all[i], revision: all[i] ? all[i].revision : 0, name: nameOf({ line }) })),
     };
-  }
-
-  /** Starting rules for a new insurer: the template, with its name and its own policy prefix. */
-  function startingConfig(tenantId, name) {
-    if (!configTemplate) throw new AppError('invalid-argument', 'CONFIG_REQUIRED');
-    const c = JSON.parse(JSON.stringify(configTemplate));
-    for (const k of Object.keys(c)) if (k.startsWith('_')) delete c[k]; // the template's notes are about the template
-    c.branding = { ...(c.branding || {}), insurerName: name };
-    c.policy = { ...(c.policy || {}), numberPrefix: prefixFromId(tenantId) };
-    return c;
   }
 
   /** Returns the web chat key ONCE (real insurers only; demo tenants accept keyless web chat). */

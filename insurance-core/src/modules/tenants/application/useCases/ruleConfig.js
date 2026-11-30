@@ -4,6 +4,15 @@ const { AppError } = require('../../../../shared/errors');
 const { validateRuleConfig, normalizeRuleConfig } = require('../../domain/ruleConfig');
 const { adminEvent } = require('../../domain/adminEvent');
 const { requireTenantId, requireLine, requireNote, assertValidConfig, tenantNotFound } = require('./common');
+const { makeStartingConfig } = require('./startingConfig');
+const { documentsOf, nameOf, productOf } = require('../../../../shared/product');
+
+/** What the editor shows about the product of these rules: its name, its documents, how it words each answer. */
+const productSummary = (config) => ({
+  name: nameOf(config),
+  documents: documentsOf(config).map((d) => ({ type: d.type, label: d.label })),
+  answers: Object.fromEntries((productOf(config).questions || []).filter((q) => q && q.id && q.ask).map((q) => [q.id, q.ask])),
+});
 
 const VERSIONS_LIMIT = 50;
 
@@ -12,7 +21,8 @@ const VERSIONS_LIMIT = 50;
  * revision (the live config, its counter, a copy in the history and an audit event are written
  * together), and is refused if someone else saved since the editor loaded it (CONFIG_CHANGED).
  */
-function makeRuleConfigUseCases({ authorizer, store, clock }) {
+function makeRuleConfigUseCases({ authorizer, store, clock, configTemplate, configTemplates = {} }) {
+  const startingConfig = makeStartingConfig({ ...configTemplates, ...(configTemplate ? { motor: configTemplate } : {}) });
   // platform staff give a reason for every action at an insurer, reads included (auth module rule)
   async function read({ caller, tenantId, line = 'motor', reason }) {
     requireTenantId(tenantId);
@@ -23,7 +33,11 @@ function makeRuleConfigUseCases({ authorizer, store, clock }) {
   async function getRuleConfig({ caller, tenantId, line = 'motor', reason }) {
     await read({ caller, tenantId, line, reason });
     const current = await store.getRuleConfig(tenantId, line);
-    return current ? { line, ...current } : { line, config: null, revision: 0, updatedAt: null, updatedBy: null, updatedByEmail: null };
+    if (current) return { line, ...current, product: productSummary({ line, ...current.config }) };
+    // a product this insurer does not sell yet: the editor starts from the platform's template (saving it adds the product)
+    let template = null;
+    try { const t = await store.getTenant(tenantId); template = startingConfig(tenantId, (t && t.name) || tenantId, line); } catch { /* no template for this line */ }
+    return { line, config: null, template, product: productSummary(template || { line }), revision: 0, updatedAt: null, updatedBy: null, updatedByEmail: null };
   }
 
   /** Dry run for the editor: same checks as a save, nothing written. */

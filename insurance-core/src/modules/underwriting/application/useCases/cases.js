@@ -3,6 +3,7 @@
 const { AppError } = require('../../../../shared/errors');
 const { TENANT_ID_RE, ID_RE } = require('../../../../shared/ids');
 const { ACTOR, newEvent } = require('../../../../shared/cases');
+const { configFor } = require('../../../../shared/product');
 const { WAITING, queueItem, caseDetail, contactView } = require('../../domain/caseView');
 
 const LIST_LIMIT = 100;
@@ -38,7 +39,7 @@ function makeCaseQueries({ authorizer, store, files, tenants = null }) {
       c.customerId ? store.getCustomer(tenantId, c.customerId) : null,
       tenants ? tenants.load(tenantId).catch(() => null) : null, // names of documents and fields (product definition)
     ]);
-    return caseDetail(c, { events, contact: contactView(customer), config: loaded && loaded.config });
+    return caseDetail(c, { events, contact: contactView(customer), config: configFor(loaded, c.line) });
   }
 
   /** A 5-minute link to a document photo. Every opening is written to the case's audit trail. */

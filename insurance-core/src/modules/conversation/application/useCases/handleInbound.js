@@ -43,7 +43,7 @@ function makeHandleInbound({ flow, store, uploads, customerIds, delivery, clock,
     return out;
   }
 
-  return async function handleInbound({ tenantId, tenant, config, inbound }) {
+  return async function handleInbound({ tenantId, tenant, config, configs, inbound }) {
     const now = clock.now();
     const customerId = customerIds.keyFor(inbound.from);
     const customer = await store.getCustomer(tenantId, customerId);
@@ -62,7 +62,7 @@ function makeHandleInbound({ flow, store, uploads, customerIds, delivery, clock,
       dedupe: { kind: 'msg', id: `${customerId}|${inbound.messageId}` }, // per customer: nobody can pre-empt another's message id
       compute: async ({ caseDoc }) => {
         const base = caseDoc || newCase({ id: caseId, tenantId, channel: inbound.channel, customerId });
-        const out = await flow({ caseDoc: base, message: inbound.text || '', attachments, config, now: clock.now() });
+        const out = await flow({ caseDoc: base, message: inbound.text || '', attachments, config, configs, now: clock.now() });
         return {
           caseDoc: out.caseDoc,
           events: out.events,

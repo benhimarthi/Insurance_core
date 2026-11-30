@@ -1,0 +1,299 @@
+{
+  "_note": "DEMO home insurance rules. Generic placeholder values, not any insurer's real tariff or rules.",
+  "tenantId": "demo-insurer",
+  "line": "home",
+  "version": "2026.11-demo-home",
+  "currency": "MAD",
+  "requiredFields": [
+    "property.type",
+    "property.occupancy",
+    "property.mainResidence",
+    "property.surface",
+    "property.ageYears",
+    "location.riskZone",
+    "contents.value",
+    "property.hasAlarm",
+    "claims.last3Years",
+    "coverage"
+  ],
+  "zoneMap": {
+    "casablanca": "high",
+    "casa": "high",
+    "tanger": "medium",
+    "fes": "medium",
+    "marrakech": "medium",
+    "rabat": "low",
+    "default": "low"
+  },
+  "eligibility": [
+    {
+      "id": "SECOND_HOME",
+      "outcome": "refer",
+      "message": "Not the main residence: an underwriter checks the occupancy.",
+      "when": {
+        "field": "property.mainResidence",
+        "op": "eq",
+        "value": false
+      }
+    },
+    {
+      "id": "VERY_OLD_BUILDING",
+      "outcome": "refer",
+      "message": "Building older than 100 years.",
+      "when": {
+        "field": "property.ageYears",
+        "op": "gt",
+        "value": 100
+      }
+    },
+    {
+      "id": "MANY_CLAIMS",
+      "outcome": "refuse",
+      "message": "More than 4 home claims in the last 3 years.",
+      "when": {
+        "field": "claims.last3Years",
+        "op": "gt",
+        "value": 4
+      }
+    }
+  ],
+  "risk": {
+    "factors": [
+      {
+        "id": "CLAIMS_1",
+        "label": "1 claim in the last 3 years",
+        "points": 10,
+        "when": {
+          "field": "claims.last3Years",
+          "op": "eq",
+          "value": 1
+        }
+      },
+      {
+        "id": "CLAIMS_2_PLUS",
+        "label": "2 or more claims in the last 3 years",
+        "points": 30,
+        "when": {
+          "field": "claims.last3Years",
+          "op": "gte",
+          "value": 2
+        }
+      },
+      {
+        "id": "ZONE_HIGH",
+        "label": "High-risk zone",
+        "points": 10,
+        "when": {
+          "field": "location.riskZone",
+          "op": "eq",
+          "value": "high"
+        }
+      },
+      {
+        "id": "ZONE_MEDIUM",
+        "label": "Medium-risk zone",
+        "points": 4,
+        "when": {
+          "field": "location.riskZone",
+          "op": "eq",
+          "value": "medium"
+        }
+      },
+      {
+        "id": "NO_PROTECTION",
+        "label": "No alarm or reinforced door",
+        "points": 8,
+        "when": {
+          "field": "property.hasAlarm",
+          "op": "eq",
+          "value": false
+        }
+      },
+      {
+        "id": "OLD_BUILDING",
+        "label": "Building older than 50 years",
+        "points": 6,
+        "when": {
+          "field": "property.ageYears",
+          "op": "gt",
+          "value": 50
+        }
+      },
+      {
+        "id": "VILLA",
+        "label": "Villa",
+        "points": 5,
+        "when": {
+          "field": "property.type",
+          "op": "eq",
+          "value": "villa"
+        }
+      }
+    ],
+    "bands": [
+      {
+        "band": "low",
+        "maxScore": 19
+      },
+      {
+        "band": "medium",
+        "maxScore": 39
+      },
+      {
+        "band": "high",
+        "maxScore": 9999
+      }
+    ],
+    "referAt": 40,
+    "refuseAt": 70
+  },
+  "pricing": {
+    "base": {
+      "essentielle": 900,
+      "confort": 1600
+    },
+    "valueRate": {
+      "essentielle": 0.002,
+      "confort": 0.004
+    },
+    "multipliers": [
+      {
+        "id": "M_VILLA",
+        "label": "Villa",
+        "factor": 1.2,
+        "when": {
+          "field": "property.type",
+          "op": "eq",
+          "value": "villa"
+        }
+      },
+      {
+        "id": "M_HOUSE",
+        "label": "House",
+        "factor": 1.05,
+        "when": {
+          "field": "property.type",
+          "op": "eq",
+          "value": "house"
+        }
+      },
+      {
+        "id": "M_ALARM",
+        "label": "Alarm or reinforced door",
+        "factor": 0.9,
+        "when": {
+          "field": "property.hasAlarm",
+          "op": "eq",
+          "value": true
+        }
+      },
+      {
+        "id": "M_ZONE_HIGH",
+        "label": "High-risk zone",
+        "factor": 1.1,
+        "when": {
+          "field": "location.riskZone",
+          "op": "eq",
+          "value": "high"
+        }
+      },
+      {
+        "id": "M_TENANT",
+        "label": "Tenant (building not insured)",
+        "factor": 0.85,
+        "when": {
+          "field": "property.occupancy",
+          "op": "eq",
+          "value": "tenant"
+        }
+      }
+    ],
+    "bandLoading": {
+      "low": 1.0,
+      "medium": 1.1,
+      "high": 1.3
+    },
+    "policyFee": 100
+  },
+  "documents": {
+    "required": [
+      "national_id",
+      "proof_of_address"
+    ],
+    "resubmitBelow": 0.5,
+    "maxResubmits": 3,
+    "nameSimilarityMin": 0.5
+  },
+  "policy": {
+    "numberPrefix": "DEMOH",
+    "durationMonths": 12,
+    "startOffsetDays": 0
+  },
+  "payment": {
+    "linkExpiryMinutes": 1440
+  },
+  "branding": {
+    "insurerName": "Assurance Démo",
+    "primaryColor": "#1F4E79"
+  },
+  "_coverageNote": "Illustrative demo wording, not real policy terms.",
+  "coverageInfo": {
+    "essentielle": {
+      "label": {
+        "fr": "Essentielle",
+        "en": "Essential"
+      },
+      "guarantees": [
+        {
+          "fr": "Incendie et explosion",
+          "en": "Fire and explosion"
+        },
+        {
+          "fr": "Dégâts des eaux",
+          "en": "Water damage"
+        },
+        {
+          "fr": "Responsabilité civile vie privée",
+          "en": "Personal liability"
+        }
+      ]
+    },
+    "confort": {
+      "label": {
+        "fr": "Confort",
+        "en": "Comfort"
+      },
+      "guarantees": [
+        {
+          "fr": "Incendie et explosion",
+          "en": "Fire and explosion"
+        },
+        {
+          "fr": "Dégâts des eaux",
+          "en": "Water damage"
+        },
+        {
+          "fr": "Responsabilité civile vie privée",
+          "en": "Personal liability"
+        },
+        {
+          "fr": "Vol et vandalisme",
+          "en": "Theft and vandalism"
+        },
+        {
+          "fr": "Bris de glace",
+          "en": "Glass breakage"
+        }
+      ]
+    }
+  },
+  "authorization": {
+    "underwriterPremiumLimit": 15000
+  },
+  "escalation": {
+    "maxAutoContentsValue": 500000,
+    "maxAutoSurface": 400,
+    "minConfidence": 0.7,
+    "autoDecline": false
+  }
+}

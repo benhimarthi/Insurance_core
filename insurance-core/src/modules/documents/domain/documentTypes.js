@@ -22,6 +22,9 @@ const labelOf = (type, lang, config) => {
 /** Field names per type, as the reader is asked to return them. */
 const fieldSpec = (config) => Object.fromEntries(documentsOf(config).map((d) => [d.type, d.fields.map((f) => f.name)]));
 
+/** What each type is, for the reader: { national_id: "Carte nationale d’identité / National ID card" }. */
+const typeNames = (config) => Object.fromEntries(documentsOf(config).map((d) => [d.type, [d.label.fr, d.label.en].filter(Boolean).join(' / ')]));
+
 /** The documents an insurer's rules ask for, and those a case does not have yet. */
 const requiredTypes = (config) => (config.documents && config.documents.required) || [];
 const missingTypes = (caseDoc, config) => requiredTypes(config).filter((t) => !(caseDoc.documents && caseDoc.documents[t]));
@@ -29,4 +32,4 @@ const missingTypes = (caseDoc, config) => requiredTypes(config).filter((t) => !(
 /** The types the platform's car template describes (for tools and tests). */
 const DOCUMENT_TYPE_IDS = Object.freeze(TEMPLATES.motor.documents.map((d) => d.type));
 
-module.exports = { catalogueOf, DOCUMENT_TYPE_IDS, labelOf, fieldSpec, requiredTypes, missingTypes };
+module.exports = { catalogueOf, DOCUMENT_TYPE_IDS, labelOf, fieldSpec, typeNames, requiredTypes, missingTypes };

@@ -1,6 +1,7 @@
 'use strict';
 
 const { TENANT_ID_RE } = require('../../../../shared/ids');
+const { configFor } = require('../../../../shared/product');
 const { publicView, POLICY_NUMBER_RE, CODE_RE } = require('../../domain/view');
 
 /**
@@ -21,7 +22,8 @@ function makeVerifyPolicy({ verifier, tenants, policies, clock }) {
     if (!policy) return notFound;
 
     const view = publicView(policy, { tenant: loaded.tenant, today: clock.now().toISOString().slice(0, 10) });
-    const info = loaded.config.coverageInfo && loaded.config.coverageInfo[policy.coverage];
+    const config = configFor(loaded, policy.line) || {}; // the policy's product; the page still answers without its rules
+    const info = config.coverageInfo && config.coverageInfo[policy.coverage];
     return { found: true, view, coverageLabel: info ? (info.label[lang] || info.label.fr) : null };
   };
 }

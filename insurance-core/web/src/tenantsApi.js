@@ -24,11 +24,13 @@ export function createTenantsApi({ call, askReason, getContext }) {
 
   return {
     get: (tenantId) => tenants(tenantId, { action: 'get' }),
-    checkRules: (tenantId, config) => tenants(tenantId, { action: 'checkRules', config }),
-    updateRules: (tenantId, { config, expectedRevision, reason }) => tenants(tenantId, { action: 'updateRules', config, expectedRevision, reason }),
-    listVersions: (tenantId) => tenants(tenantId, { action: 'listVersions' }),
-    getVersion: (tenantId, revision) => tenants(tenantId, { action: 'getVersion', revision }),
-    restoreVersion: (tenantId, { revision, expectedRevision, reason }) => tenants(tenantId, { action: 'restoreVersion', revision, expectedRevision, reason }),
+    // rules of one product (line: motor, home); motor when not given
+    getRules: (tenantId, line = 'motor') => tenants(tenantId, { action: 'getRules', line }),
+    checkRules: (tenantId, config, line = 'motor') => tenants(tenantId, { action: 'checkRules', config, line }),
+    updateRules: (tenantId, { config, expectedRevision, reason, line = 'motor' }) => tenants(tenantId, { action: 'updateRules', config, expectedRevision, reason, line }),
+    listVersions: (tenantId, line = 'motor') => tenants(tenantId, { action: 'listVersions', line }),
+    getVersion: (tenantId, revision, line = 'motor') => tenants(tenantId, { action: 'getVersion', revision, line }),
+    restoreVersion: (tenantId, { revision, expectedRevision, reason, line = 'motor' }) => tenants(tenantId, { action: 'restoreVersion', revision, expectedRevision, reason, line }),
     // platform team
     create: ({ tenantId, name, demo, reason }) => call('tenants', { action: 'create', tenantId, name, demo, reason }),
     update: (tenantId, { name, demo, reason }) => call('tenants', { action: 'update', tenantId, name, demo, reason }),

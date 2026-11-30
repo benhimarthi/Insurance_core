@@ -55,8 +55,12 @@ the limits that refer a case to a person (an answer above an amount from the rul
 shows: the holder's name and the lines of "what is insured", each taken from accepted document fields, with
 only the lines marked `public` shown on the QR verification page. The engine, the policy draft, the PDF and
 the verification page read these; policies issued before keep their stored `vehicle` and still render.
-Next steps of this work: a home template, an editor in *Assureur et règles*, and importing an insurer's
-PDF into a draft definition.
+A second product, home insurance (`config/products/home.json`), runs on the same code: an insurer can sell
+several products, each with its own rules (`tenants/{t}/configs/{line}`). The tenant loader returns them all
+(`configs`); the chat picks the product from the customer's words, or asks, with the products' own names and
+keywords; a case records its `line`, and `configFor(loaded, case.line)` gives the rules every later step uses.
+Next steps of this work: an editor for the definition in *Assureur et règles*, and importing an insurer's PDF
+into a draft definition.
 
 ## Ports between modules
 The conversation module asks for `underwriting` (the rules engine), `documents` (document checks) and

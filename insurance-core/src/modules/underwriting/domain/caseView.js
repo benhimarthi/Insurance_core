@@ -1,6 +1,6 @@
 'use strict';
 
-const { documentsOf } = require('../../../shared/product');
+const { documentsOf, productOf, nameOf } = require('../../../shared/product');
 
 const { proposedPremium } = require('./decision');
 
@@ -22,6 +22,8 @@ function waitingBecause(c) {
 
 const queueItem = (c) => ({
   caseId: c.id,
+  line: c.line || 'motor',
+  product: nameOf({ line: c.line || 'motor' }), // { fr: 'Assurance habitation', ... }
   status: c.status,
   stage: c.flow ? c.flow.stage : null,
   channel: c.channel || null,
@@ -42,7 +44,10 @@ function caseDetail(c, { events = [], contact = null, config = null } = {}) {
   const e = c.engineResult;
   return {
     ...queueItem(c),
+    ...(config ? { product: nameOf(config) } : {}),
     input: c.input || {},
+    // how the product words each answer: the question asked, and the names of the choices
+    answers: answerWording(config || { line: c.line }),
     engine: e ? {
       status: e.status, riskScore: e.riskScore, riskBand: e.riskBand, confidence: e.confidence,
       configVersion: e.configVersion, premium: e.premium || null,
@@ -64,6 +69,15 @@ function caseDetail(c, { events = [], contact = null, config = null } = {}) {
     contact,
     events: events.map((ev) => ({ type: ev.type, at: ev.at, actor: ev.actor ? { kind: ev.actor.kind, id: ev.actor.id } : null, payload: ev.payload || {} })),
   };
+}
+
+function answerWording(config) {
+  const out = {};
+  for (const q of productOf(config).questions || []) {
+    if (!q || typeof q.id !== 'string' || !q.ask) continue;
+    out[q.id] = { ask: q.ask, ...(q.type === 'choice' && Array.isArray(q.choices) ? { choices: Object.fromEntries(q.choices.map((ch) => [ch.value, ch.labels])) } : {}) };
+  }
+  return out;
 }
 
 /** The customer's contact as staff may see it: a phone number, or "web chat" (no reachable address). */

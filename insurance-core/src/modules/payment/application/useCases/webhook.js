@@ -1,5 +1,7 @@
 'use strict';
 
+const { configFor } = require('../../../../shared/product');
+
 const { AppError } = require('../../../../shared/errors');
 const { ID_RE } = require('../../../../shared/ids');
 
@@ -16,6 +18,8 @@ function makeHandleWebhook({ store, tenants, signatures, webhookSecret, applyPay
   return async function handleWebhook({ tenantId, rawBody, signature }) {
     const loaded = await tenants.load(tenantId);
     if (!loaded) throw new AppError('not-found', 'UNKNOWN_TENANT');
+    // the rules of the product the case was quoted for (an insurer may sell several)
+    const rulesOf = (caseDoc) => { const c = configFor(loaded, caseDoc.line); if (!c) throw new AppError('failed-precondition', 'PRODUCT_NOT_OFFERED'); return c; };
 
     let event;
     try {
@@ -31,7 +35,7 @@ function makeHandleWebhook({ store, tenants, signatures, webhookSecret, applyPay
         dedupe: { kind: 'pay', id: event.id },
         compute: async ({ caseDoc }) => {
           if (!caseDoc) throw new AppError('not-found', 'Unknown case for this payment event.');
-          const out = await applyPaymentEvent({ caseDoc, event, config: loaded.config, now: clock.now() });
+          const out = await applyPaymentEvent({ caseDoc, event, config: rulesOf(caseDoc), now: clock.now() });
           return {
             caseDoc: out.caseDoc,
             events: out.events,
