@@ -72,7 +72,7 @@ jobs:
           REDEPLOY: ${{ inputs.redeploy_functions }}
         # --only functions: every function index.js defines (the enabled modules'); unchanged ones are skipped.
         # Functions named in REDEPLOY are targeted explicitly (functions:<name>), which the CLI never skips.
-        # --force: non-interactive (sets the Artifact Registry cleanup policy for function images).
+        # --force: non-interactive (it also tries the image cleanup policy; the next step sets it and says why if it can't).
         run: |
           targets="functions"
           if [ -n "$REDEPLOY" ]; then
@@ -81,3 +81,10 @@ jobs:
           fi
           echo "Deploying: $targets,firestore,hosting"
           npx --yes firebase-tools@14 deploy --project my-super-manager-app --only "$targets,firestore,hosting" --non-interactive --force
+      # Every deploy leaves the old container images of the functions in Artifact Registry (a small monthly
+      # bill as they pile up). This keeps only the last day's (the deploy's own attempt hides its error).
+      # It needs the Artifact Registry Administrator role (roles/artifactregistry.admin) on the deploy
+      # service account; without it the step fails with that message and the deploy still counts as done.
+      - name: Image cleanup policy (europe-west1)
+        continue-on-error: true
+        run: npx --yes firebase-tools@14 functions:artifacts:setpolicy --project my-super-manager-app --location europe-west1 --days 1 --non-interactive --force
