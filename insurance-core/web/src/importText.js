@@ -2,7 +2,8 @@
 const FR = {
   title: 'Importer depuis un document PDF',
   intro: 'L’IA lit votre questionnaire, vos règles de souscription ou votre tarif et prépare un brouillon des règles de ce produit. Rien ne change pour vos clients avant qu’un responsable souscription, autre que l’auteur du brouillon, l’approuve.',
-  choose: 'Document PDF (7 Mo maximum)', read: 'Lire le document', reading: 'Lecture du document… (jusqu’à 2 minutes)',
+  choose: 'Document PDF (7 Mo maximum)', read: 'Lire le document',
+  drop: 'Choisissez un PDF ou déposez-le ici', dropHint: 'Questionnaire, règles de souscription ou tarif · 7 Mo maximum', change: 'cliquez pour en choisir un autre', reading: 'Lecture du document… (jusqu’à 2 minutes)',
   noDrafts: 'Aucun brouillon pour ce produit.', drafts: 'Brouillons', waiting: (n) => `${n} brouillon${n > 1 ? 's' : ''} attend${n > 1 ? 'ent' : ''} une approbation`,
   status: { draft: 'Brouillon', submitted: 'À approuver', approved: 'Publié', discarded: 'Abandonné' },
   by: (who, when) => `par ${who}, ${when}`, open: 'Ouvrir', close: 'Fermer', openPdf: 'Ouvrir le PDF',
@@ -41,7 +42,8 @@ const FR = {
 const EN = {
   title: 'Import from a PDF document',
   intro: 'The AI reads your questionnaire, underwriting rules or tariff and prepares a draft of this product’s rules. Nothing changes for your customers until an underwriting manager other than the draft’s author approves it.',
-  choose: 'PDF document (7 MB max)', read: 'Read the document', reading: 'Reading the document… (up to 2 minutes)',
+  choose: 'PDF document (7 MB max)', read: 'Read the document',
+  drop: 'Choose a PDF or drop it here', dropHint: 'Questionnaire, underwriting rules or tariff · 7 MB max', change: 'click to choose another', reading: 'Reading the document… (up to 2 minutes)',
   noDrafts: 'No draft for this product.', drafts: 'Drafts', waiting: (n) => `${n} draft${n > 1 ? 's' : ''} waiting for approval`,
   status: { draft: 'Draft', submitted: 'To approve', approved: 'Published', discarded: 'Discarded' },
   by: (who, when) => `by ${who}, ${when}`, open: 'Open', close: 'Close', openPdf: 'Open the PDF',

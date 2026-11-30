@@ -6,6 +6,13 @@ import { ProductEditor } from './ProductEditor.jsx';
 
 const pretty = (v) => JSON.stringify(v === undefined ? null : v, null, 2);
 const when = (iso, lang) => (iso ? new Date(iso).toLocaleString(lang === 'en' ? 'en' : 'fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+/** 340 Ko, 2,4 Mo (French units and decimal comma; KB/MB in English). */
+const sizeOf = (n, lang) => {
+  const en = lang === 'en';
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} ${en ? 'KB' : 'Ko'}`;
+  const mb = (n / 1024 / 1024).toFixed(1);
+  return `${en ? mb : mb.replace('.', ',')} ${en ? 'MB' : 'Mo'}`;
+};
 const person = (p) => (p ? p.email || p.uid : '');
 const at = (obj, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
 
@@ -20,6 +27,7 @@ export function ImportCard({ api, tenantId, line, live, can, lang, onPublished }
   const [drafts, setDrafts] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [file, setFile] = useState(null);
+  const [over, setOver] = useState(false); // a file is dragged over the drop zone
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -48,10 +56,26 @@ export function ImportCard({ api, tenantId, line, live, can, lang, onPublished }
       <p className="muted">{x.intro}</p>
       {can('config:draft') && (
         <form className="import-form" onSubmit={importNow}>
-          <label>{x.choose}
-            <input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(e) => setFile(e.target.files && e.target.files[0])} />
+          {/* the browser's own file picker (English, unstyled) is hidden: this zone is clicked or dropped on */}
+          <label
+            className={`dropzone${over ? ' over' : ''}${file ? ' has-file' : ''}${busy ? ' busy' : ''}`}
+            onDragOver={(e) => { e.preventDefault(); if (!busy) setOver(true); }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => {
+              e.preventDefault(); setOver(false);
+              const f = e.dataTransfer.files && e.dataTransfer.files[0];
+              if (f && !busy) { setError(null); setFile(f); }
+            }}
+          >
+            <input type="file" accept="application/pdf,.pdf" disabled={busy} aria-label={x.choose}
+              onChange={(e) => { setError(null); setFile(e.target.files && e.target.files[0]); }} />
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M12 18v-6M9.5 14.5 12 12l2.5 2.5" /></svg>
+            <span className="dz-text">
+              <strong>{file ? file.name : x.drop}</strong>
+              <span className="muted">{file ? `${sizeOf(file.size, lang)} · ${x.change}` : x.dropHint}</span>
+            </span>
           </label>
-          <button type="submit" disabled={busy || !file}>{busy ? x.reading : x.read}</button>
+          <button type="submit" className="primary" disabled={busy || !file}>{busy ? x.reading : x.read}</button>
         </form>
       )}
       {busy && <p role="status" className="muted">{x.reading}</p>}
