@@ -186,7 +186,7 @@ try { require.resolve('firebase-functions/v2/https'); require.resolve('firebase-
 
 test('index.js loads and exports the expected functions', { skip: !hasFirebase }, () => {
   const exported = Object.keys(require('../index.js')).sort();
-  assert.deepStrictEqual(exported, ['alerts', 'alertsCheck', 'conversationCleanup', 'demoPay', 'members', 'paymentWebhook', 'profile', 'tenants', 'underwriting', 'verify', 'webchat', 'whatsapp', 'whatsappDelivery', 'whatsappWebhook']);
+  assert.deepStrictEqual(exported, ['alerts', 'alertsCheck', 'conversationCleanup', 'demoPay', 'members', 'paymentWebhook', 'productImport', 'profile', 'tenants', 'underwriting', 'verify', 'webchat', 'whatsapp', 'whatsappDelivery', 'whatsappWebhook']);
 });
 
 test('index.js defines only the enabled modules (ENABLED_MODULES), so missing secrets of others do not block a deploy', { skip: !hasFirebase }, () => {

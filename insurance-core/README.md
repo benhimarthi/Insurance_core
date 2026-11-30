@@ -79,6 +79,12 @@ Each editor shows the rules two ways, editing the same draft:
   each). A product starts on the platform's questions; *Personnaliser* gives the insurer its own copy, and a
   question or choice still used by a rule cannot be renamed or removed.
 - **JSON**: everything, including adding rules and changing conditions.
+- **Importer depuis un document PDF** (each product tab): an insurer admin (`config:draft`) uploads its
+  questionnaire, underwriting rules or tariff (PDF, 7 MB max); Gemini reads it into a draft starting from the
+  rules in force. The draft shows what changes (question by question, section by section), the AI's points to
+  check and any validation error; it can be edited, then submitted. A Responsable souscription (`config:write`)
+  who did not prepare it approves (published as a new revision, in their name, with the file name in the note)
+  or sends it back with a remark. Needs the `productImport` module (GEMINI_API_KEY, the chat's key).
 Then:
 - **Check** runs the same validator as a save; errors are listed by path (`risk.referAt`, ...).
 - **Save** needs a reason and creates a new revision; a save based on an outdated revision is refused, so two

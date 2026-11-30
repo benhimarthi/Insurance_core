@@ -17,10 +17,10 @@ import { profileText } from './profileText.js';
  * Login gate, header (insurer switcher, pages, sign-out) and the pages. The platform page sits
  * outside the insurer gate: the platform team must be able to create the very first insurer.
  */
-export function AppShell({ lang, renderQr, tenantsApi, casesApi, whatsappApi = null, alertsApi = null, profileApi = null }) {
+export function AppShell({ lang, renderQr, tenantsApi, casesApi, whatsappApi = null, alertsApi = null, profileApi = null, importApi = null }) {
   return (
     <RequireAuth lang={lang} renderQr={renderQr}>
-      <Pages lang={lang} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} alertsApi={alertsApi} profileApi={profileApi} />
+      <Pages lang={lang} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} alertsApi={alertsApi} profileApi={profileApi} importApi={importApi} />
     </RequireAuth>
   );
 }
@@ -42,7 +42,7 @@ function TabIcon({ id }) {
   );
 }
 
-function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi, profileApi }) {
+function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi, profileApi, importApi }) {
   const x = texts(lang).nav;
   const short = texts(lang).navShort || {};
   const auth = useAuth();
@@ -100,7 +100,7 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi, profileApi 
         ? <PlatformPage api={tenantsApi} alertsApi={alertsApi} lang={lang} onCreated={(id) => { try { select(id); } catch { /* not in the list yet */ } setPage('settings'); }} />
         : (
           <TenantGate lang={lang}>
-            {current === 'settings' ? <PlatformReadGate permission="config:read" lang={lang}><SettingsPage api={tenantsApi} whatsappApi={whatsappApi} lang={lang} /></PlatformReadGate>
+            {current === 'settings' ? <PlatformReadGate permission="config:read" lang={lang}><SettingsPage api={tenantsApi} whatsappApi={whatsappApi} importApi={importApi} lang={lang} /></PlatformReadGate>
               : current === 'cases' ? <CasesPage api={casesApi} lang={lang} />
                 : <PlatformReadGate permission="members:read" lang={lang}><MembersPage lang={lang} profileApi={profileApi} /></PlatformReadGate>}
           </TenantGate>

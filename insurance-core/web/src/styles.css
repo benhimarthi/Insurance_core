@@ -417,3 +417,31 @@ section.insurer .dash-tenant-switcher select { max-width: 100%; min-width: 0; }
 .pe-preview li { margin: 4px 0; }
 .pe-preview code { font-size: .8rem; margin-left: 6px; }
 .pe-check { justify-content: flex-end; min-height: 44px; }
+
+/* PDF import: drafts and their review */
+.import h2 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.import-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.import-form label { flex: 1 1 260px; }
+.import-form input[type="file"] { max-width: 100%; }
+ul.drafts { list-style: none; padding: 0; margin: 12px 0 0; }
+ul.drafts > li { border-top: 1px solid var(--line); padding: 10px 0; }
+.draft-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.draft-row strong { overflow-wrap: anywhere; }
+.draft-row .muted { flex: 1 1 200px; font-size: .9rem; }
+.draft-row button { margin: 0; }
+.draft { padding: 6px 0 4px; }
+.draft h3 { margin: 16px 0 6px; font-size: 1rem; }
+.draft .feedback ul { margin: 6px 0 0; padding-left: 20px; }
+.change { border: 1px solid var(--line); border-radius: 14px; margin: 6px 0; padding: 0 14px; }
+.change > summary { cursor: pointer; padding: 10px 0; min-height: 44px; display: flex; align-items: center; font-weight: 500; }
+.before-after { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px; padding-bottom: 10px; }
+.before-after h4 { margin: 0 0 4px; font-size: .85rem; color: var(--muted); }
+.before-after pre { max-height: 320px; overflow: auto; margin: 0; font-size: .8rem; }
+.q-diff { margin: 0 0 10px; padding-left: 22px; }
+.q-diff li { margin: 4px 0; overflow-wrap: anywhere; }
+.q-diff li code { font-size: .78rem; margin: 0 6px; }
+.q-diff li.removed { text-decoration: line-through; color: var(--muted); }
+.draft-actions { margin-top: 12px; }
+.draft-actions label { display: block; }
+.before-after pre.json { min-height: 0; height: auto; resize: none; }
+.q-diff li code { display: inline-block; overflow-wrap: normal; word-break: keep-all; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }

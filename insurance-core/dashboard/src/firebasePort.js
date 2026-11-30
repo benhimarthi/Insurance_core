@@ -64,8 +64,8 @@ export function createFirebasePort({ auth, persistence = 'session', issuer = 'Un
   };
 }
 
-/** Wraps Cloud Functions callables as (name, data) => Promise<data>. */
+/** Wraps Cloud Functions callables as (name, data, options?) => Promise<data>; options.timeout in ms (default 70 s). */
 export function createCallable({ app, region = 'europe-west1' }) {
   const functions = getFunctions(app, region);
-  return async (name, data) => (await httpsCallable(functions, name)(data)).data;
+  return async (name, data, options) => (await httpsCallable(functions, name, options)(data)).data;
 }

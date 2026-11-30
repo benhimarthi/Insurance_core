@@ -23,7 +23,7 @@ const ROLES = Object.freeze({
   // Runs the insurer's workspace: people, settings, reconnecting its WhatsApp number. Can SEE cases but cannot decide them.
   tenant_admin: {
     scope: 'tenant', mfa: true,
-    permissions: ['case:read', 'policy:read', 'config:read', 'members:read', 'members:manage', 'channel:manage'],
+    permissions: ['case:read', 'policy:read', 'config:read', 'config:draft', 'members:read', 'members:manage', 'channel:manage'],
     grantable: TENANT_ROLES_LIST,
   },
   underwriter: {
@@ -34,7 +34,7 @@ const ROLES = Object.freeze({
   // Underwriter + decisions above the premium limit + rules and tariff changes.
   underwriting_manager: {
     scope: 'tenant', mfa: true,
-    permissions: [...UNDERWRITER_PERMISSIONS, 'case:decide_high', 'config:write'],
+    permissions: [...UNDERWRITER_PERMISSIONS, 'case:decide_high', 'config:write', 'config:draft'],
     grantable: [],
   },
   // Read-only, including the audit trail, for compliance and regulator requests.
@@ -47,7 +47,7 @@ const ROLES = Object.freeze({
   // reading customer data means adding yourself as a member, which is logged with a reason.
   platform_admin: {
     scope: 'platform', mfa: true,
-    permissions: ['members:read', 'members:manage', 'config:read', 'config:write', 'tenants:manage', 'channel:manage'],
+    permissions: ['members:read', 'members:manage', 'config:read', 'config:write', 'config:draft', 'tenants:manage', 'channel:manage'],
     grantable: TENANT_ROLES_LIST,
   },
 });
