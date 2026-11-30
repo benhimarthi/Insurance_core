@@ -34,7 +34,8 @@ function initials(fullName) {
 
 /**
  * The ONLY data a verification link ever reveals: no full name, no premium, no contact details,
- * no documents. The plate is public information (it is on the car).
+ * no documents; of what is insured, only the lines the product definition marks public (for a car:
+ * the plate, which is on the car anyway).
  */
 function publicView(policy, { tenant, today }) {
   const state = policyState(policy, today);
@@ -44,7 +45,10 @@ function publicView(policy, { tenant, today }) {
     insurer: tenant.name,
     policyNumber: policy.policyNumber,
     holderInitials: initials(policy.holder && policy.holder.fullName),
-    plate: policy.vehicle && policy.vehicle.plate,
+    plate: policy.vehicle && policy.vehicle.plate, // older clients read this
+    details: policy.subject && Array.isArray(policy.subject.items)
+      ? policy.subject.items.filter((it) => it.public).map((it) => ({ label: it.label, value: it.value }))
+      : (policy.vehicle && policy.vehicle.plate ? [{ label: { fr: 'Immatriculation', en: 'Registration plate' }, value: policy.vehicle.plate }] : []),
     coverage: policy.coverage,
     startDate: policy.startDate,
     endDate: policy.endDate,

@@ -17,6 +17,7 @@ const QRCode = require('qrcode');
 const TEXT = {
   fr: {
     docTitle: 'CONDITIONS PARTICULIÈRES - ASSURANCE AUTO',
+    genericTitle: 'CONDITIONS PARTICULIÈRES',
     demo: 'DOCUMENT DE DÉMONSTRATION - SANS VALEUR CONTRACTUELLE',
     policyNo: 'Contrat n°',
     contract: 'Informations du contrat',
@@ -47,6 +48,7 @@ const TEXT = {
   },
   en: {
     docTitle: 'POLICY SCHEDULE - MOTOR INSURANCE',
+    genericTitle: 'POLICY SCHEDULE',
     demo: 'DEMONSTRATION DOCUMENT - NOT CONTRACTUAL',
     policyNo: 'Policy no.',
     contract: 'Policy details',
@@ -101,7 +103,11 @@ async function generatePolicyPdf({ policy, payment, branding = {}, coverageInfo 
   const T = TEXT[lang];
 
   const doc = await PDFDocument.create();
-  doc.setTitle(`${T.docTitle} ${policy.policyNumber}`);
+  // the product names its document; older policies (and products without a name) keep the motor title
+  const docTitle = policy.documentTitle
+    ? String(policy.documentTitle[lang] || policy.documentTitle.fr || '').toUpperCase()
+    : (policy.subject && !policy.vehicle ? T.genericTitle : T.docTitle);
+  doc.setTitle(`${docTitle} ${policy.policyNumber}`);
   doc.setSubject(`${T.policyNo} ${policy.policyNumber}`);
   doc.setCreator(branding.insurerName || 'Insurer');
   doc.setProducer('insurance-core demo');
@@ -179,7 +185,7 @@ async function generatePolicyPdf({ policy, payment, branding = {}, coverageInfo 
   y = H - 42;
   draw(branding.insurerName || 'Insurer', MARGIN, 20, bold, white);
   y = H - 64;
-  draw(T.docTitle, MARGIN, 10, font, white);
+  draw(docTitle, MARGIN, 10, font, white);
   const numberText = `${T.policyNo} ${policy.policyNumber}`;
   y = H - 42;
   draw(numberText, W - MARGIN - widthOf(numberText, 12, bold), 12, bold, white);
@@ -224,10 +230,16 @@ async function generatePolicyPdf({ policy, payment, branding = {}, coverageInfo 
   section(T.holder);
   row(T.name, policy.holder.fullName);
 
-  section(T.vehicle);
-  row(T.plate, policy.vehicle.plate);
-  const makeModel = [policy.vehicle.make, policy.vehicle.model].filter(Boolean).join(' ');
-  if (makeModel) row(T.makeModel, makeModel);
+  // what is insured, as the product definition lists it (older policies: the vehicle fields)
+  if (policy.subject && Array.isArray(policy.subject.items)) {
+    if (policy.subject.title) section(policy.subject.title[lang] || policy.subject.title.fr);
+    for (const it of policy.subject.items) row(it.label[lang] || it.label.fr, String(it.value));
+  } else if (policy.vehicle) {
+    section(T.vehicle);
+    row(T.plate, policy.vehicle.plate);
+    const makeModel = [policy.vehicle.make, policy.vehicle.model].filter(Boolean).join(' ');
+    if (makeModel) row(T.makeModel, makeModel);
+  }
 
   const info = coverageInfo[policy.coverage];
   section(T.coverage);

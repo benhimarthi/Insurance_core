@@ -1,5 +1,8 @@
 'use strict';
 
+const { policyOf, pricingOf } = require('../../../shared/product');
+const getPath = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+
 const { finalPremium } = require('../../../shared/cases');
 
 /**
@@ -45,15 +48,33 @@ function premiumParts(caseDoc, total) {
   return { net: total - fee, fee, total };
 }
 
+/** The policy's subject (what is insured), from the product definition and the verified documents. */
+function subjectOf(policyDef, docs) {
+  const subject = policyDef.subject || {};
+  const items = (subject.items || []).map((it) => ({
+    key: it.key,
+    label: it.label,
+    value: (it.from || []).map((ref) => docs[ref.document] && docs[ref.document].fields && docs[ref.document].fields[ref.field])
+      .filter((v) => v !== undefined && v !== null && v !== '').join(' ') || null,
+    public: !!it.public,
+  })).filter((it) => it.value !== null);
+  return { title: subject.title || null, items };
+}
+
 /**
- * Builds the policy draft from verified data only: holder from the ID, vehicle from the
- * registration, premium from the final decision. The policy number is assigned later by the
- * PolicyRegistry (the insurer's system owns numbering).
+ * Builds the policy draft from verified data only, as the product definition says: the holder and
+ * what is insured come from the accepted documents (for a car: the ID and the carte grise), the
+ * premium from the final decision. The policy number is assigned later by the PolicyRegistry.
  */
 function buildPolicyDraft({ caseDoc, config, now }) {
-  const id = caseDoc.documents && caseDoc.documents.national_id;
-  const reg = caseDoc.documents && caseDoc.documents.vehicle_registration;
-  if (!id || !reg) throw new Error('Verified identity and registration documents are required to issue a policy.');
+  const def = policyOf(config);
+  const docs = caseDoc.documents || {};
+  const needed = new Set([def.holder && def.holder.document, ...((def.subject && def.subject.items) || []).flatMap((it) => (it.from || []).map((r) => r.document))].filter(Boolean));
+  const missingDocs = [...needed].filter((t) => !docs[t]);
+  if (!def.holder || missingDocs.length) throw new Error(`Verified documents are required to issue a policy: ${missingDocs.join(', ') || 'holder'}.`);
+  const holderName = docs[def.holder.document].fields[def.holder.field];
+  const subject = subjectOf(def, docs);
+  const byKey = Object.fromEntries(subject.items.map((it) => [it.key, it.value]));
 
   const total = finalPremium(caseDoc);
   if (!(total > 0)) throw new Error('No premium to issue.');
@@ -71,13 +92,11 @@ function buildPolicyDraft({ caseDoc, config, now }) {
     issuedAt: now.toISOString(),
     startDate: isoDate(start),
     endDate: isoDate(end),
-    holder: { fullName: id.fields.fullName },
-    vehicle: {
-      plate: reg.fields.plate,
-      make: reg.fields.make || null,
-      model: reg.fields.model || null,
-    },
-    coverage: caseDoc.input.coverage,
+    holder: { fullName: holderName },
+    ...(def.documentTitle ? { documentTitle: def.documentTitle } : {}),
+    subject, // { title, items: [{ key, label, value, public }] }: the PDF and the QR page show these
+    ...(byKey.plate ? { vehicle: { plate: byKey.plate } } : {}), // kept for links and tools reading policy.vehicle.plate
+    coverage: getPath(caseDoc.input, pricingOf(config).planField || 'coverage'),
     premium: { ...premiumParts(caseDoc, total), currency: config.currency },
     approvedBy: caseDoc.review ? { kind: 'human', id: caseDoc.review.reviewerId } : { kind: 'rules-engine', id: caseDoc.engineResult.configVersion },
   };

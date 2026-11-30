@@ -50,8 +50,13 @@ a document date vs an answer", "two names match", thresholds from the rules) are
 the insurer's own (`product` in its rules, validated on save; each section may be left out) or the
 platform's template (`config/products/<line>.json`). The documents module, the conversation and the
 underwriter's case view all read it; none of them knows a car.
-Next steps of this work: pricing steps and policy fields as data, a home template, an editor in
-*Assureur et règles*, and importing an insurer's PDF into a draft definition.
+The definition also names the pricing roles (which answer is the plan, which amount the rate applies to),
+the limits that refer a case to a person (an answer above an amount from the rules), and what the policy
+shows: the holder's name and the lines of "what is insured", each taken from accepted document fields, with
+only the lines marked `public` shown on the QR verification page. The engine, the policy draft, the PDF and
+the verification page read these; policies issued before keep their stored `vehicle` and still render.
+Next steps of this work: a home template, an editor in *Assureur et règles*, and importing an insurer's
+PDF into a draft definition.
 
 ## Ports between modules
 The conversation module asks for `underwriting` (the rules engine), `documents` (document checks) and

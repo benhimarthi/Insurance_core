@@ -300,3 +300,24 @@ test('rules: a product definition in the rules is validated with paths; without 
   unknownField.requiredFields = [...unknownField.requiredFields, 'pet.name'];
   assert.ok(validateRuleConfig(unknownField).errors.some((e) => /required field "pet.name"/.test(e.message)), 'also with the template');
 });
+
+test('rules: pricing roles, limits and policy lines are validated with paths', () => {
+  const withProduct = { ...clone(template), product: clone(TEMPLATES.motor) };
+  const bad = clone(withProduct);
+  bad.product.pricing.planField = 'driver.age';                       // not a choice question
+  bad.product.pricing.amountField = 'location.city';                  // not a number
+  bad.product.limits[0].field = 'nope';
+  bad.product.limits[0].max = { rule: 'escalation.noSuchAmount' };
+  bad.product.limits[0].code = 'lower';
+  bad.product.policy.holder = { document: 'passport', field: 'fullName' };
+  bad.product.policy.subject.items[0].from = [{ document: 'vehicle_registration', field: 'colour' }];
+  bad.product.policy.subject.items[1].public = 'yes';
+  const paths = validateRuleConfig(bad).errors.map((e) => e.path);
+  for (const p of ['product.pricing.planField', 'product.pricing.amountField', 'product.limits[0].field', 'product.limits[0].max.rule', 'product.limits[0].code',
+    'product.policy.holder.document', 'product.policy.subject.items[0].from[0].field', 'product.policy.subject.items[1].public']) {
+    assert.ok(paths.includes(p), `expected an error at ${p}, got ${paths.join(', ')}`);
+  }
+  const unpriced = clone(withProduct);
+  delete unpriced.pricing.base.tiers;
+  assert.ok(validateRuleConfig(unpriced).errors.some((e) => e.path === 'product.pricing.planField' && /tiers/.test(e.message)), 'every plan needs a base premium');
+});

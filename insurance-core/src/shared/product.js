@@ -24,6 +24,14 @@
  *   namesMatch  { a: { document, field }, b: { document, field }, minSimilarity }   two names, any word order
  *   tolerance / minSimilarity: { rule: "documents.ageTolerance", default: 1 } (a value of the rules, or the default)
  *   message: what the underwriter reads; {answer} and {found} are replaced by the two values
+ * pricing: which answers the premium reads (the tariff figures stay in the rules' `pricing`)
+ *   { planField (a choice question: picks pricing.base[plan] and pricing.valueRate[plan]),
+ *     amountField? (a number: the insured amount the plan's rate applies to), amountLabel? }
+ * limits: above these, a person decides (the case is referred)
+ *   [{ code, field (a number), max: { rule: "escalation.maxAutoVehicleValue", default? }, message ({limit} {currency}) }]
+ * policy: what the policy shows
+ *   { holder: { document, field }, subject: { title: { fr, ... }, items: [{ key, label, from: [{ document, field }], public? }] } }
+ *   items marked public also appear on the QR verification page; the documents named here are needed to issue
  *
  * Every section falls back to the line's template on its own: an insurer may define only its questions.
  * Shared by the tenants module (validates a definition before it is saved) and the conversation
@@ -61,6 +69,9 @@ function sectionOf(config, name) {
 // Defensive reads: an invalid section (never saved, since the rules are validated) is ignored, never a crash.
 const documentsOf = (config) => { const d = sectionOf(config, 'documents'); return Array.isArray(d) ? d.filter((x) => isObj(x) && typeof x.type === 'string' && Array.isArray(x.fields) && isObj(x.label)) : []; };
 const checksOf = (config) => { const c = sectionOf(config, 'checks'); return Array.isArray(c) ? c.filter((x) => isObj(x) && typeof x.code === 'string') : []; };
+const pricingOf = (config) => { const p = sectionOf(config, 'pricing'); return isObj(p) ? p : {}; };
+const limitsOf = (config) => { const l = sectionOf(config, 'limits'); return Array.isArray(l) ? l.filter((x) => isObj(x) && typeof x.code === 'string' && typeof x.field === 'string') : []; };
+const policyOf = (config) => { const p = sectionOf(config, 'policy'); return isObj(p) ? p : {}; };
 
 /** Folds case, accents and Arabic digits, for table lookups ("Rabat", "rabat", "RABAT"). */
 function normalizeKey(s) {
@@ -197,6 +208,58 @@ function validateProduct(product, config = {}) {
     }
   }
 
+  // pricing, limits, policy (absent sections fall back to the template)
+  const qType = new Map(product.questions.filter(isObj).map((q) => [q.id, q.type]));
+  const numberField = (id) => qType.get(id) === 'number' || derivedIds.has(id);
+  if (product.pricing !== undefined) {
+    const p = product.pricing;
+    if (!isObj(p)) err('pricing', 'must be an object');
+    else {
+      if (qType.get(p.planField) !== 'choice') err('pricing.planField', 'must be the id of a choice question (the plan)');
+      else if (isObj(config.pricing) && isObj(config.pricing.base)) {
+        const plans = product.questions.find((q) => q.id === p.planField).choices || [];
+        plans.forEach((c, j) => { if (isObj(c) && !(c.value in config.pricing.base)) err(`pricing.planField`, `the plan "${c.value}" has no base premium in the rules (pricing.base)`); });
+      }
+      if (p.amountField !== undefined && !numberField(p.amountField)) err('pricing.amountField', 'must be the id of a number question');
+      if (p.amountLabel !== undefined && !isText(p.amountLabel, 60)) err('pricing.amountLabel', 'a short text');
+    }
+  }
+  const getRule = (path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), config);
+  if (product.limits !== undefined) {
+    if (!Array.isArray(product.limits) || product.limits.length > 20) err('limits', 'must be a list (at most 20)');
+    else product.limits.forEach((l, i) => {
+      const at = `limits[${i}]`;
+      if (!isObj(l)) { err(at, 'must be an object'); return; }
+      if (!/^[A-Z][A-Z0-9_]{1,39}$/.test(l.code || '')) err(`${at}.code`, 'UPPER_CASE, e.g. "VALUE_LIMIT"');
+      if (!numberField(l.field)) err(`${at}.field`, 'must be the id of a number question');
+      if (!isObj(l.max) || (l.max.rule === undefined && !Number.isFinite(l.max.default))) err(`${at}.max`, 'like { "rule": "escalation.maxAutoVehicleValue" } or { "default": 400000 }');
+      else if (l.max.rule !== undefined && !(Number.isFinite(getRule(l.max.rule)) && getRule(l.max.rule) > 0) && !Number.isFinite(l.max.default)) err(`${at}.max.rule`, `"${l.max.rule}" must be a positive amount in the rules`);
+      if (!isText(l.message, 300)) err(`${at}.message`, 'what the underwriter reads (1 to 300 characters)');
+    });
+  }
+  if (product.policy !== undefined) {
+    const pol = product.policy;
+    if (!isObj(pol)) err('policy', 'must be an object');
+    else {
+      docField(pol.holder, 'policy.holder', 'text');
+      if (pol.documentTitle !== undefined) checkLabels(pol.documentTitle, 'policy.documentTitle', err);
+      if (!isObj(pol.subject)) err('policy.subject', 'what is insured: { title, items }');
+      else {
+        checkLabels(pol.subject.title, 'policy.subject.title', err);
+        if (!Array.isArray(pol.subject.items) || pol.subject.items.length === 0 || pol.subject.items.length > 12) err('policy.subject.items', 'from 1 to 12 lines');
+        else pol.subject.items.forEach((it, i) => {
+          const at = `policy.subject.items[${i}]`;
+          if (!isObj(it)) { err(at, 'must be an object'); return; }
+          if (!FIELD.test(it.key || '')) err(`${at}.key`, 'a short name such as "plate"');
+          checkLabels(it.label, `${at}.label`, err);
+          if (!Array.isArray(it.from) || it.from.length === 0 || it.from.length > 4) err(`${at}.from`, 'from 1 to 4 document fields');
+          else it.from.forEach((ref, j) => docField(ref, `${at}.from[${j}]`));
+          if (it.public !== undefined && typeof it.public !== 'boolean') err(`${at}.public`, 'true or false');
+        });
+      }
+    }
+  }
+
   if (Array.isArray(config.requiredFields)) {
     const covered = new Set([...ids, ...derivedIds]);
     config.requiredFields.forEach((f) => { if (!covered.has(f)) err('questions', `no question collects the required field "${f}"`); });
@@ -239,4 +302,4 @@ function compileQuestions(product) {
 /** The questions to ask for a config (its definition, or its line's template). */
 const questionsFor = (config) => compileQuestions(productOf(config));
 
-module.exports = { TEMPLATES, TYPES, productOf, sectionOf, documentsOf, checksOf, validateProduct, compileQuestions, questionsFor, normalizeKey };
+module.exports = { TEMPLATES, TYPES, productOf, sectionOf, documentsOf, checksOf, pricingOf, limitsOf, policyOf, validateProduct, compileQuestions, questionsFor, normalizeKey };

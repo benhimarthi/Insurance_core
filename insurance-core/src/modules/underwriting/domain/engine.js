@@ -7,6 +7,8 @@
  * All insurer-specific logic lives in the config (JSON), never in this file.
  */
 
+const { pricingOf, limitsOf } = require('../../../shared/product');
+
 const round = (n) => Math.round(n);
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
@@ -52,8 +54,10 @@ function checkInput(data, config) {
     const v = getPath(data, field);
     if (v === undefined || v === null || v === '') issues.push({ field, problem: 'missing' });
   }
-  if (data.coverage && !(data.coverage in config.pricing.base)) {
-    issues.push({ field: 'coverage', problem: 'invalid' });
+  const planField = pricingOf(config).planField || 'coverage';
+  const plan = getPath(data, planField);
+  if (plan && !(plan in config.pricing.base)) {
+    issues.push({ field: planField, problem: 'invalid' });
   }
   return issues;
 }
@@ -84,11 +88,15 @@ function computePremium(data, config, band) {
     total += entry.amount;
   };
 
-  add({ step: 'base', label: `Base premium (${data.coverage})`, amount: p.base[data.coverage] });
+  // which answers the premium reads come from the product definition (the figures from the rules)
+  const roles = pricingOf(config);
+  const plan = getPath(data, roles.planField || 'coverage');
+  add({ step: 'base', label: `Base premium (${plan})`, amount: p.base[plan] });
 
-  const rate = p.valueRate && p.valueRate[data.coverage];
-  if (rate) {
-    add({ step: 'value', label: `Vehicle value x ${rate * 100}%`, amount: round(rate * data.vehicle.value) });
+  const rate = p.valueRate && p.valueRate[plan];
+  const amount = roles.amountField ? getPath(data, roles.amountField) : undefined;
+  if (rate && typeof amount === 'number') {
+    add({ step: 'value', label: `${roles.amountLabel || 'Insured amount'} x ${rate * 100}%`, amount: round(rate * amount) });
   }
 
   const subtotalAfter = (factor) => round(total * factor) - total;
@@ -151,8 +159,13 @@ function evaluateCase(data, config) {
 
   // 3. Escalation rules
   const esc = config.escalation;
-  if (data.vehicle.value > esc.maxAutoVehicleValue) {
-    flag(refer, { code: 'VALUE_LIMIT', type: 'escalation', outcome: 'refer', message: `Vehicle value exceeds the automatic limit (${esc.maxAutoVehicleValue} ${config.currency}).` });
+  for (const l of limitsOf(config)) { // the product's limits: above them, a person decides
+    const value = getPath(data, l.field);
+    const ruled = l.max && l.max.rule !== undefined ? getPath(config, l.max.rule) : undefined;
+    const limit = typeof ruled === 'number' ? ruled : l.max && l.max.default;
+    if (typeof value !== 'number' || typeof limit !== 'number' || !(value > limit)) continue;
+    const message = String(l.message).replace(/\{limit\}/g, String(limit)).replace(/\{currency\}/g, String(config.currency));
+    flag(refer, { code: l.code, type: 'escalation', outcome: 'refer', message });
   }
   const confidence = estimateConfidence(data, score, config);
   if (confidence < esc.minConfidence) {

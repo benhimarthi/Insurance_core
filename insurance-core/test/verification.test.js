@@ -85,9 +85,22 @@ test('public view: state from dates, initials only, nothing sensitive', () => {
   assert.strictEqual(initials('Amine Benali'), 'A. B.');
   assert.strictEqual(initials('élodie de la Fontaine'), 'É. D. L. F.');
   const view = publicView(p, { tenant: { name: 'Assurance Démo', demo: true }, today: '2026-12-01' });
-  assert.deepStrictEqual(Object.keys(view).sort(), ['coverage', 'demo', 'endDate', 'holderInitials', 'insurer', 'plate', 'policyNumber', 'startDate', 'state', 'valid']);
+  assert.deepStrictEqual(Object.keys(view).sort(), ['coverage', 'demo', 'details', 'endDate', 'holderInitials', 'insurer', 'plate', 'policyNumber', 'startDate', 'state', 'valid']);
   assert.ok(!JSON.stringify(view).includes('Benali'));
   assert.ok(!JSON.stringify(view).includes('3696'));
+  assert.deepStrictEqual(view.details.map((d) => d.value), ['12345-A-6'], 'older policies: the plate only');
+});
+
+test('public view: only the lines the product marks public, never the others', () => {
+  const p = policyRecord({ vehicle: undefined, subject: { title: { fr: 'Logement' }, items: [
+    { key: 'address', label: { fr: 'Adresse' }, value: '12 rue X', public: false },
+    { key: 'ref', label: { fr: 'Référence du bien' }, value: 'LOG-77', public: true }] } });
+  const view = publicView(p, { tenant: { name: 'A' }, today: '2026-12-01' });
+  assert.deepStrictEqual(view.details, [{ label: { fr: 'Référence du bien' }, value: 'LOG-77' }]);
+  assert.ok(!JSON.stringify(view).includes('12 rue X'));
+  const { renderVerifyPage } = require('../src/modules/verification/interface/verifyPage');
+  const html = renderVerifyPage({ view, lang: 'fr' });
+  assert.ok(html.includes('Référence du bien') && html.includes('LOG-77') && !html.includes('12 rue X'));
 });
 
 test('PDF: the QR code decodes to the verification link', { skip: !CAN_DECODE }, async () => {
