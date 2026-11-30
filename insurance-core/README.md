@@ -49,7 +49,9 @@ One-time setup:
    Secret Manager, Cloud Resource Manager, Cloud Billing. The deploy account
    cannot enable APIs itself (unless you also give it Service Usage Admin).
 3. Google Cloud console > IAM > Service accounts: create `github-deployer` with the roles
-   **Firebase Admin**, **Cloud Functions Admin**, **Service Account User** and **Service Usage Consumer**,
+   **Firebase Admin**, **Cloud Functions Admin**, **Service Account User**, **Service Usage Consumer** and
+   **Artifact Registry Administrator** (the deploy keeps only a day of old function images: without this role
+   that step fails, the deploy still succeeds, and old images pile up as a small monthly bill),
    then Keys > Add key > JSON.
 4. GitHub repo > Settings > Secrets and variables > Actions: add `FIREBASE_SERVICE_ACCOUNT` with the whole JSON
    file as value, then delete the file from your computer.
