@@ -3,7 +3,7 @@ import { createChatApi, fileToAttachment, randomId } from './chatApi.js';
 
 const TEXT = {
   fr: {
-    title: 'Assurance auto', subtitle: 'Obtenez votre devis en quelques minutes', placeholder: 'Votre réponse…', send: 'Envoyer',
+    title: 'Votre assurance', subtitle: 'Obtenez votre devis en quelques minutes', placeholder: 'Votre réponse…', send: 'Envoyer',
     attach: 'Joindre un document', demoDocs: 'Documents de démonstration', restart: 'Nouvelle conversation', start: 'Bonjour',
     hello: 'Écrivez « Bonjour » pour commencer.', you: 'Vous', bot: 'Assistant', sending: 'Envoi…', typing: 'L’assistant répond…',
     tooBig: 'Fichier trop lourd (5 Mo maximum).', badType: 'Format accepté : photo (JPEG, PNG, WebP) ou PDF.',
@@ -11,7 +11,7 @@ const TEXT = {
     restartConfirm: 'Recommencer une nouvelle conversation ?', privacy: 'Vos réponses servent uniquement à établir votre devis.',
   },
   en: {
-    title: 'Car insurance', subtitle: 'Get your quote in a few minutes', placeholder: 'Your answer…', send: 'Send',
+    title: 'Your insurance', subtitle: 'Get your quote in a few minutes', placeholder: 'Your answer…', send: 'Send',
     attach: 'Attach a document', demoDocs: 'Demo documents', restart: 'New conversation', start: 'Hello',
     hello: 'Write “Hello” to start.', you: 'You', bot: 'Assistant', sending: 'Sending…', typing: 'The assistant is replying…',
     tooBig: 'File too large (5 MB maximum).', badType: 'Accepted: photo (JPEG, PNG, WebP) or PDF.',

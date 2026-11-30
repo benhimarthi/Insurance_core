@@ -9,10 +9,11 @@
  */
 function createVisionDocumentReader({ callModel }) {
   return {
-    async read({ attachment, expectedTypes, fieldSpec = {} }) {
+    async read({ attachment, expectedTypes, fieldSpec = {}, names = {} }) {
       const prompt = [
-        'You read a photo of an identity or vehicle document and extract specific fields.',
+        'You read a photo of a document a customer sent to an insurer (identity, vehicle, property or other papers) and extract specific fields.',
         `Allowed document types and their fields: ${JSON.stringify(fieldSpec)}`,
+        ...(Object.keys(names).length ? [`What each type is: ${JSON.stringify(names)}`] : []),
         `The customer is expected to send one of: ${JSON.stringify(expectedTypes)}.`,
         'Return ONLY a JSON object: {"type": <allowed type or "unknown">, "fields": {...}, "confidence": <0 to 1>}.',
         'Rules:',

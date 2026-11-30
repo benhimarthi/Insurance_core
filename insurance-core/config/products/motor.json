@@ -1,6 +1,28 @@
 {
   "_note": "The car insurance product: what the assistant asks (questions, in order; a field already answered is skipped), the documents it can ask for (fields read from each, date rules), and the checks between documents and answers (mismatches send the case to an underwriter); how the premium reads the answers (the plan, the insured amount), the limits above which a person decides, and what the policy shows about what is insured (lines marked public also appear on the QR verification page). The tariff figures themselves are in the insurer's rules (pricing).",
   "line": "motor",
+  "name": {
+    "fr": "Assurance auto",
+    "en": "Car insurance",
+    "darija": "تأمين الطوموبيل"
+  },
+  "keywords": [
+    "auto",
+    "voiture",
+    "vehicule",
+    "automobile",
+    "moto",
+    "car",
+    "vehicle",
+    "طوموبيل",
+    "سيارة",
+    "tomobil"
+  ],
+  "intro": {
+    "fr": "Bonjour ! Je vais vous aider à obtenir une offre d’assurance auto. Quelques questions rapides :",
+    "en": "Hello! I will help you get a car insurance quote. A few quick questions:",
+    "darija": "مرحبا! غادي نعاونك تاخد عرض ديال تأمين الطوموبيل. غير شي أسئلة قصار:"
+  },
   "questions": [
     {
       "id": "driver.age",

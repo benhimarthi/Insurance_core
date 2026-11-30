@@ -10,7 +10,7 @@
  */
 const DOCUMENT_RETENTION_DAYS = 90;
 const ABANDONED_AFTER_DAYS = 30;
-const ABANDONABLE_STAGES = Object.freeze(['new', 'asking', 'documents']);
+const ABANDONABLE_STAGES = Object.freeze(['new', 'product', 'asking', 'documents']);
 const UPLOADS_PREFIX = 'uploads/';
 
 const daysBefore = (now, days) => new Date(now.getTime() - days * 24 * 3600 * 1000);

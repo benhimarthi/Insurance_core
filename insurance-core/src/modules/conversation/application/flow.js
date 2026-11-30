@@ -5,6 +5,8 @@ const { questionsFor, getPath, setPath, validateValue, formatQuestion } = requir
 const { MESSAGES, DOC, PAY, t, quoteMessage } = require('../domain/messages');
 const { detectLanguage, parseBoolean, wantsHuman } = require('../domain/nlu');
 const { MAX_DETOURS, sanitizeAnswer, insurerKnowledge } = require('../domain/detour');
+const { offeredProducts, pickProduct, productQuestion } = require('../domain/products');
+const { introOf, configFor } = require('../../../shared/product');
 
 /**
  * Channel-agnostic conversation flow (WhatsApp, web chat, anything).
@@ -131,23 +133,41 @@ function makeFlow(ports) {
     return { replies: [reply], event };
   }
 
-  return async function handleMessage({ caseDoc, message = '', attachments = [], config, now = new Date() }) {
+  /** The case is for this product from now on: its rules, questions and documents. */
+  function startProduct(c, product, first, replies, events) {
+    c.line = product.line;
+    const q = nextQuestion(c.input, product.config);
+    c.flow = { stage: 'asking', pending: q.path, retries: 0 };
+    replies.push(first, formatQuestion(q, c.language));
+    return finish(c, replies, events);
+  }
+
+  /**
+   * configs: the rules of each product the insurer sells ({ motor, home }); config: the one to use when
+   * there are no configs (one product). A case keeps the product chosen at its start.
+   */
+  return async function handleMessage({ caseDoc, message = '', attachments = [], config: oneConfig, configs = null, now = new Date() }) {
     const c = structuredClone(caseDoc);
     c.flow = c.flow || { stage: 'new', pending: null, retries: 0 };
-    c.input = c.input || { driver: {}, vehicle: {}, location: {} };
+    c.input = c.input || {};
     const replies = [];
     const events = [];
+    const products = offeredProducts({ configs, config: oneConfig });
+    const productIntro = (p, lang) => t(introOf(p.config) || MESSAGES.intro, lang);
 
-    // Stage: new. Detect the language and start asking.
+    // Stage: new. Detect the language, find the product (asked when the insurer sells several), start asking.
     if (c.flow.stage === 'new') {
       c.language = c.language || detectLanguage(message);
-      const q = nextQuestion(c.input, config);
-      c.flow = { stage: 'asking', pending: q.path, retries: 0 };
-      replies.push(t(MESSAGES.intro, c.language), formatQuestion(q, c.language));
+      const named = products.length > 1 ? pickProduct(products, message) : products[0];
+      if (named) return startProduct(c, named, productIntro(named, c.language), replies, events);
+      c.flow = { stage: 'product', pending: 'line', retries: 0 };
+      replies.push(t(MESSAGES.welcome, c.language), formatQuestion(productQuestion(products, MESSAGES.whichProduct), c.language));
       return finish(c, replies, events);
     }
 
     const lang = c.language || 'fr';
+    const config = c.flow.stage === 'product' ? null
+      : configFor({ configs, config: oneConfig }, c.line) || oneConfig; // a product no longer sold: its last rules are gone, the first one answers
 
     // A customer can ask for a human at any point. With an assistant, the steps that can detour
     // (questions, documents, quote) read the intent instead of words: "une autre personne peut-elle
@@ -159,6 +179,15 @@ function makeFlow(ports) {
     }
 
     switch (c.flow.stage) {
+      case 'product': {
+        const chosen = pickProduct(products, message, { allowNumber: true });
+        if (chosen) return startProduct(c, chosen, t(MESSAGES.productChosen, lang), replies, events);
+        c.flow.retries += 1;
+        if (c.flow.retries >= MAX_RETRIES) return handoff(c, 'conversation_stuck', lang, replies, events);
+        replies.push(t(MESSAGES.retry, lang), formatQuestion(productQuestion(products, MESSAGES.whichProduct), lang));
+        return finish(c, replies, events);
+      }
+
       case 'asking': {
         const questions = questionsFor(config);
         const q = questions.find((x) => x.path === c.flow.pending) || nextQuestion(c.input, config); // the definition may have changed

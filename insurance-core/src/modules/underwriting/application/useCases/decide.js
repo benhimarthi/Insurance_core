@@ -3,6 +3,7 @@
 const { AppError } = require('../../../../shared/errors');
 const { TENANT_ID_RE, ID_RE } = require('../../../../shared/ids');
 const { ACTOR, newEvent, applyHumanDecision } = require('../../../../shared/cases');
+const { configFor } = require('../../../../shared/product');
 const { validateDecisionInput, amountOf, assertWithinLimit, assertDecidable, validateMessage } = require('../../domain/decision');
 
 /**
@@ -34,7 +35,9 @@ function makeCaseActions({ authorizer, store, tenants, notifier, delivery, logge
       compute: async ({ caseDoc }) => {
         if (!caseDoc) throw new AppError('not-found', 'Case not found.');
         assertDecidable(caseDoc, decision);
-        const limit = loaded.config.authorization && loaded.config.authorization.underwriterPremiumLimit;
+        const config = configFor(loaded, caseDoc.line); // the rules of the product this case was quoted for
+        if (!config) throw new AppError('failed-precondition', 'PRODUCT_NOT_OFFERED');
+        const limit = config.authorization && config.authorization.underwriterPremiumLimit;
         assertWithinLimit({ amount: amountOf(caseDoc, decision, adjustedPremium), limit, permissions: ctx.permissions });
 
         let decided;
@@ -44,7 +47,7 @@ function makeCaseActions({ authorizer, store, tenants, notifier, delivery, logge
           throw new AppError('failed-precondition', err.message); // already decided, or not waiting for a decision
         }
         decided.event.payload.reviewerRole = ctx.role; // who decided, and in which capacity
-        const notice = notifier.announce({ caseDoc: decided.case, config: loaded.config });
+        const notice = notifier.announce({ caseDoc: decided.case, config });
         return { caseDoc: notice.caseDoc, events: [decided.event], outbox: notice.replies.map((text) => ({ kind: 'text', text })) };
       },
     });

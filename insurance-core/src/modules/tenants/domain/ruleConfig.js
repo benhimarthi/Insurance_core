@@ -1,10 +1,10 @@
 'use strict';
 
 const { checkCondition } = require('./conditions');
-const { validateProduct, productOf, documentsOf } = require('../../../shared/product');
+const { validateProduct, productOf, documentsOf, LINES } = require('../../../shared/product');
 
 /**
- * Rules config of one insurance line (today: motor). This is everything that makes one insurer
+ * Rules config of one insurance line (motor, home: one per product the insurer sells). This is everything that makes one insurer
  * different from another: questions, eligibility, risk, tariff, documents, policy, payment, branding.
  *
  * validateRuleConfig() is strict on purpose: a broken config must never reach customers. It checks
@@ -12,7 +12,7 @@ const { validateProduct, productOf, documentsOf } = require('../../../shared/pro
  * starting with "_" are free-form notes and are ignored.
  */
 
-const SUPPORTED_LINES = Object.freeze(['motor']);
+const SUPPORTED_LINES = LINES; // a line exists when the platform has its product template
 const MAX_CONFIG_BYTES = 200 * 1024; // a Firestore document holds 1 MiB; versions store a copy
 const NUMBER_PREFIX_RE = /^[A-Z0-9]{1,12}$/; // part of policy numbers and counter document ids
 const ID_RE = /^[A-Z0-9_]{1,40}$/;
@@ -170,16 +170,17 @@ function validateRuleConfig(config, { line = 'motor' } = {}) {
   const esc = config.escalation;
   if (!isPlainObject(esc)) err('escalation', 'is required');
   else {
-    if (!isNum(esc.maxAutoVehicleValue) || esc.maxAutoVehicleValue <= 0) err('escalation.maxAutoVehicleValue', 'must be a positive amount');
+    // amounts above which a person decides: any number here can be named by the product's limits
+    for (const [k, v] of Object.entries(esc)) if (/^maxAuto/.test(k) && (!isNum(v) || v <= 0)) err(`escalation.${k}`, 'must be a positive amount');
     if (!isNum(esc.minConfidence) || esc.minConfidence < 0 || esc.minConfidence > 1) err('escalation.minConfidence', 'must be between 0 and 1');
     if ('autoDecline' in esc && typeof esc.autoDecline !== 'boolean') err('escalation.autoDecline', 'must be true or false');
   }
 
   // The product definition (questions, accepted answers, derived fields): the insurer's own when the
   // rules have one, else the platform's template for the line, which must still collect every required field.
-  const productErrors = validateProduct(productOf(config), config);
-  if ('product' in config) errors.push(...productErrors);
-  else errors.push(...productErrors.filter((e) => /^no question collects/.test(e.message)));
+  // (A template is valid on its own, so its errors here come from these rules: a missing table or limit amount,
+  // a plan with no base premium, a required field nobody asks for.)
+  errors.push(...validateProduct(productOf(config), config));
 
   return { ok: errors.length === 0, errors };
 }

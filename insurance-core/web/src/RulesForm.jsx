@@ -42,7 +42,7 @@ function NumberInput({ value, onChange, readOnly, id, invalid }) {
  * shown in plain language; adding a rule or changing a condition is done in the JSON view.
  * Every change produces a new config object (the editor keeps one draft for both views).
  */
-export function RulesForm({ config, onChange, readOnly, errors = [], lang }) {
+export function RulesForm({ config, product = null, onChange, readOnly, errors = [], lang }) {
   const x = formText(lang);
   const errorAt = (parts) => errors.filter((e) => e.path === pathOf(parts)).map((e) => e.message).join(' · ');
   const set = (parts, value) => onChange(setIn(config, parts, value));
@@ -98,6 +98,11 @@ export function RulesForm({ config, onChange, readOnly, errors = [], lang }) {
     set(['zoneMap'], next);
   };
   const docs = (config.documents && config.documents.required) || [];
+  // the documents this product can ask for (its definition), with their names
+  const catalogue = (product && product.documents && product.documents.length ? product.documents : [{ type: 'national_id' }, { type: 'vehicle_registration' }]);
+  const docName = (d) => (d.label && (d.label[lang] || d.label.fr)) || x.docTypes[d.type] || d.type;
+  const has = (obj, k) => !!obj && Object.prototype.hasOwnProperty.call(obj, k);
+  const autoLimits = Object.keys(config.escalation || {}).filter((k) => /^maxAuto/.test(k));
 
   return (
     <div className="rules-form">
@@ -196,19 +201,19 @@ export function RulesForm({ config, onChange, readOnly, errors = [], lang }) {
       {section({ title: x.sections.documents, prefixes: ['documents'], children: (<>
         <div className="rf-field">
           <span>{x.f.required}</span>
-          {['national_id', 'vehicle_registration'].map((d) => (
-            <label key={d} className="check">
-              <input type="checkbox" checked={docs.includes(d)} disabled={readOnly}
-                onChange={(e) => set(['documents', 'required'], e.target.checked ? [...docs, d] : docs.filter((y) => y !== d))} />
-              {x.docTypes[d]}
+          {catalogue.map((d) => (
+            <label key={d.type} className="check">
+              <input type="checkbox" checked={docs.includes(d.type)} disabled={readOnly}
+                onChange={(e) => set(['documents', 'required'], e.target.checked ? [...docs, d.type] : docs.filter((y) => y !== d.type))} />
+              {docName(d)}
             </label>
           ))}
         </div>
         <div className="rf-grid">
           {field({ label: x.f.resubmitBelow, parts: ['documents', 'resubmitBelow'], optional: true })}
           {field({ label: x.f.maxResubmits, parts: ['documents', 'maxResubmits'], optional: true })}
-          {field({ label: x.f.ageTolerance, parts: ['documents', 'ageTolerance'], optional: true })}
-          {field({ label: x.f.vehicleAgeTolerance, parts: ['documents', 'vehicleAgeTolerance'], optional: true })}
+          {has(config.documents, 'ageTolerance') && field({ label: x.f.ageTolerance, parts: ['documents', 'ageTolerance'], optional: true })}
+          {has(config.documents, 'vehicleAgeTolerance') && field({ label: x.f.vehicleAgeTolerance, parts: ['documents', 'vehicleAgeTolerance'], optional: true })}
           {field({ label: x.f.nameSimilarityMin, parts: ['documents', 'nameSimilarityMin'], optional: true })}
         </div>
       </>) })}
@@ -225,7 +230,7 @@ export function RulesForm({ config, onChange, readOnly, errors = [], lang }) {
       {section({ title: x.sections.limits, prefixes: ['authorization', 'escalation', 'coverageInfo'], children: (<>
         <div className="rf-grid">
           {field({ label: x.f.underwriterPremiumLimit, parts: ['authorization', 'underwriterPremiumLimit'], optional: true })}
-          {field({ label: x.f.maxAutoVehicleValue, parts: ['escalation', 'maxAutoVehicleValue'] })}
+          {autoLimits.map((k) => field({ key: k, label: x.f[k] || k, parts: ['escalation', k] }))}
           {field({ label: x.f.minConfidence, parts: ['escalation', 'minConfidence'] })}
           {field({ label: x.f.autoDecline, parts: ['escalation', 'autoDecline'], kind: "bool" })}
         </div>

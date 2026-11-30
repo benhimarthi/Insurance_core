@@ -7,7 +7,9 @@
  * (config/products/<line>.json).
  *
  * product: {
- *   line, questions: [{ id, type, ask: { fr, en?, darija? }, ... }], derived?: [{ id, from, lookup, fallbackKey?, default? }]
+ *   line, name?: { fr, ... } (the product, as customers read it), keywords?: [] (words that pick it when an
+ *   insurer offers several: "voiture", "maison"), intro?: { fr, ... } (the chat's first words),
+ *   questions: [{ id, type, ask: { fr, en?, darija? }, ... }], derived?: [{ id, from, lookup, fallbackKey?, default? }]
  * }
  * question types:
  *   number  { min, max, integer? }          "38 ans", "120 000 dh", "aucun" (0)
@@ -38,7 +40,11 @@
  * module (asks the questions). Pure: no I/O.
  */
 
-const TEMPLATES = Object.freeze({ motor: require('../../config/products/motor.json') });
+const TEMPLATES = Object.freeze({
+  motor: require('../../config/products/motor.json'),
+  home: require('../../config/products/home.json'),
+});
+const LINES = Object.freeze(Object.keys(TEMPLATES));
 const TYPES = Object.freeze(['number', 'yesno', 'choice', 'text']);
 const LANGS = Object.freeze(['fr', 'en', 'darija']);
 const ID = /^[a-z][A-Za-z0-9]{0,39}(\.[a-z][A-Za-z0-9]{0,39}){0,3}$/;
@@ -53,7 +59,8 @@ const CHECK_TYPES = Object.freeze(['yearsMatch', 'namesMatch']);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isText = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 
-const templateOf = (config) => TEMPLATES[(config && config.line) || 'motor'] || TEMPLATES.motor;
+const lineOf = (config) => (config && config.line) || 'motor'; // rules saved before lines existed are motor
+const templateOf = (config) => TEMPLATES[lineOf(config)] || TEMPLATES.motor;
 
 /** The definition used for a config: its own, else the platform's template for its line. */
 function productOf(config) {
@@ -72,6 +79,22 @@ const checksOf = (config) => { const c = sectionOf(config, 'checks'); return Arr
 const pricingOf = (config) => { const p = sectionOf(config, 'pricing'); return isObj(p) ? p : {}; };
 const limitsOf = (config) => { const l = sectionOf(config, 'limits'); return Array.isArray(l) ? l.filter((x) => isObj(x) && typeof x.code === 'string' && typeof x.field === 'string') : []; };
 const policyOf = (config) => { const p = sectionOf(config, 'policy'); return isObj(p) ? p : {}; };
+const labelsOf = (config, name) => { const v = sectionOf(config, name); return isObj(v) && typeof v.fr === 'string' ? v : null; };
+/** How customers call the product ({ fr: 'Assurance auto', ... }), and the words that pick it. */
+const nameOf = (config) => labelsOf(config, 'name') || { fr: lineOf(config), en: lineOf(config) };
+const keywordsOf = (config) => { const k = sectionOf(config, 'keywords'); return Array.isArray(k) ? k.filter((w) => typeof w === 'string') : []; };
+const introOf = (config) => labelsOf(config, 'intro');
+
+/**
+ * The rules of one line, from what the tenant loader returns ({ tenant, config, configs: { motor, home } }).
+ * A case keeps the line it was quoted for, so payment, decisions and verification use the same rules.
+ */
+function configFor(loaded, line) {
+  if (!loaded) return null;
+  const want = line || 'motor';
+  if (loaded.configs && isObj(loaded.configs)) return loaded.configs[want] || null;
+  return loaded.config && lineOf(loaded.config) === want ? loaded.config : null;
+}
 
 /** Folds case, accents and Arabic digits, for table lookups ("Rabat", "rabat", "RABAT"). */
 function normalizeKey(s) {
@@ -100,6 +123,12 @@ function validateProduct(product, config = {}) {
   if (!isObj(product)) { err('', 'must be an object with "questions"'); return errors; }
   if (!Array.isArray(product.questions) || product.questions.length === 0) { err('questions', 'must be a non-empty list'); return errors; }
   if (product.questions.length > MAX_QUESTIONS) err('questions', `at most ${MAX_QUESTIONS} questions`);
+  if (product.name !== undefined) checkLabels(product.name, 'name', err);
+  if (product.intro !== undefined) checkLabels(product.intro, 'intro', err);
+  if (product.keywords !== undefined && !(Array.isArray(product.keywords) && product.keywords.length <= 40 && product.keywords.every((k) => isText(k, 40)))) {
+    err('keywords', 'a list of words customers use for this product (at most 40)');
+  }
+  if (product.line !== undefined && config.line !== undefined && product.line !== config.line) err('line', `must be "${config.line}", the line of these rules`);
   const ids = new Set();
   product.questions.forEach((q, i) => {
     const at = `questions[${i}]`;
@@ -302,4 +331,4 @@ function compileQuestions(product) {
 /** The questions to ask for a config (its definition, or its line's template). */
 const questionsFor = (config) => compileQuestions(productOf(config));
 
-module.exports = { TEMPLATES, TYPES, productOf, sectionOf, documentsOf, checksOf, pricingOf, limitsOf, policyOf, validateProduct, compileQuestions, questionsFor, normalizeKey };
+module.exports = { TEMPLATES, LINES, TYPES, lineOf, nameOf, keywordsOf, introOf, configFor, productOf, sectionOf, documentsOf, checksOf, pricingOf, limitsOf, policyOf, validateProduct, compileQuestions, questionsFor, normalizeKey };

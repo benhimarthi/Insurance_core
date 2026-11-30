@@ -55,6 +55,7 @@ export function CasesPage({ api, lang }) {
                     <span className="muted">{when(c.updatedAt, lang)}</span>
                   </span>
                   <span className="case-item-sub muted">
+                    {c.product && <span className="badge">{c.product[lang] || c.product.fr}</span>}{' '}
                     {shortId(c.caseId)} · {x.channel[c.channel] || c.channel}
                     {c.proposedPremium != null && ` · ${money(c.proposedPremium, c.currency, lang)}`}
                     {c.documentFlags.length > 0 && <span className="badge warn">{c.documentFlags.length} ⚠</span>}
@@ -123,7 +124,12 @@ function CaseDetail({ api, tenantId, caseId, lang, onBack, onChanged }) {
   if (!c) return <div className="card">{error ? <p role="alert" className="dash-error">{caseErrorText(error, lang)}</p> : <p className="muted">…</p>}</div>;
   const e = c.engine;
   const canDecide = can('case:decide') && c.status === 'pending_review';
-  const answer = (v) => (v === true ? f.words.yes : v === false ? f.words.no : valueLabel(lang, v));
+  // the product's own wording first (its question, the name of the choice), then the known short labels
+  const pick = (l) => (l && typeof l === 'object' ? l[lang] || l.fr : null);
+  const wording = c.answers || {};
+  const answerName = (k) => f.fields[k] || pick(wording[k] && wording[k].ask) || k;
+  const answer = (k, v) => (v === true ? f.words.yes : v === false ? f.words.no
+    : pick(wording[k] && wording[k].choices && wording[k].choices[v]) || valueLabel(lang, v));
 
   return (
     <div className="case">
@@ -132,6 +138,7 @@ function CaseDetail({ api, tenantId, caseId, lang, onBack, onChanged }) {
         <h1>
           {c.waitingBecause ? (x.why[c.waitingBecause] || c.waitingBecause) : (x.status[c.status] || c.status)}{' '}
           <span className={`badge ${c.status === 'pending_review' ? 'warn' : ''}`}>{x.status[c.status] || c.status}</span>
+          {c.product && <span className="badge">{c.product[lang] || c.product.fr}</span>}
         </h1>
         <dl className="facts">
           <div><dt>{x.contact}</dt><dd>{c.contact && c.contact.phone ? <a href={`tel:${c.contact.phone}`}>{c.contact.phone}</a> : x.noPhone}{c.contact && c.contact.language ? ` · ${c.contact.language}` : ''}</dd></div>
@@ -212,7 +219,7 @@ function CaseDetail({ api, tenantId, caseId, lang, onBack, onChanged }) {
       <div className="card">
         <h2>{x.answers}</h2>
         <dl className="facts">
-          {flatten(c.input).filter(([, v]) => v != null && v !== '').map(([k, v]) => <div key={k}><dt>{f.fields[k] || k}</dt><dd>{answer(v)}</dd></div>)}
+          {flatten(c.input).filter(([, v]) => v != null && v !== '').map(([k, v]) => <div key={k}><dt>{answerName(k)}</dt><dd>{answer(k, v)}</dd></div>)}
         </dl>
       </div>
 

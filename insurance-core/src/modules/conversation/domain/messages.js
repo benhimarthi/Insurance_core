@@ -5,10 +5,27 @@
 const L = (fr, en, darija) => ({ fr, en, darija });
 
 const MESSAGES = {
+  // the product's own intro (product definition) comes first; this is for a product without one
   intro: L(
-    'Bonjour ! Je vais vous aider à obtenir une offre d’assurance auto. Quelques questions rapides :',
-    'Hello! I will help you get a car insurance quote. A few quick questions:',
-    'مرحبا! غادي نعاونك تاخد عرض ديال تأمين الطوموبيل. غير شي أسئلة قصار:'
+    'Bonjour ! Je vais vous aider à obtenir votre offre d’assurance. Quelques questions rapides :',
+    'Hello! I will help you get your insurance quote. A few quick questions:',
+    'مرحبا! غادي نعاونك تاخد عرض ديال التأمين. غير شي أسئلة قصار:'
+  ),
+  // an insurer that sells several products: which one?
+  welcome: L(
+    'Bonjour ! Je vais vous aider à obtenir votre offre d’assurance.',
+    'Hello! I will help you get your insurance quote.',
+    'مرحبا! غادي نعاونك تاخد عرض ديال التأمين.'
+  ),
+  whichProduct: L(
+    'Quelle assurance souhaitez-vous ?',
+    'Which insurance would you like?',
+    'أشمن تأمين بغيتي؟'
+  ),
+  productChosen: L(
+    'Très bien. Quelques questions rapides :',
+    'Great. A few quick questions:',
+    'مزيان. غير شي أسئلة قصار:'
   ),
   retry: L(
     'Désolé, je n’ai pas compris votre réponse.',
@@ -51,9 +68,9 @@ const MESSAGES = {
     'الملف ديالك قيد المعالجة.'
   ),
   offTopic: L(
-    'Je peux seulement vous aider pour votre assurance auto. Reprenons :',
-    'I can only help with your car insurance. Let us continue:',
-    'نقدر نعاونك غير فالتأمين ديال الطوموبيل. نكملو:'
+    'Je peux seulement vous aider pour votre demande d’assurance. Reprenons :',
+    'I can only help with your insurance request. Let us continue:',
+    'نقدر نعاونك غير فالطلب ديال التأمين. نكملو:'
   ),
 };
 

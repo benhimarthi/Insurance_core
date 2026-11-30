@@ -13,7 +13,7 @@
  * them after the retention period stay with the conversation module, which receives them.
  */
 
-const { catalogueOf, DOCUMENT_TYPE_IDS, labelOf, fieldSpec, requiredTypes, missingTypes } = require('./domain/documentTypes');
+const { catalogueOf, DOCUMENT_TYPE_IDS, labelOf, fieldSpec, typeNames, requiredTypes, missingTypes } = require('./domain/documentTypes');
 const { acceptDocument } = require('./domain/acceptance');
 const { crossCheck } = require('./domain/crossCheck');
 const { nameSimilarity } = require('./domain/names');
@@ -34,7 +34,7 @@ function createDocumentsModule({ reader, demoReader = null, logger = console } =
     requiredTypes,
     missingTypes,
     labelOf,
-    process: ((read) => ({ config, ...args }) => read({ ...args, fieldSpec: fieldSpec(config) }))(makeReadDocument({ reader, demoReader, logger })),
+    process: ((read) => ({ config, ...args }) => read({ ...args, fieldSpec: fieldSpec(config), names: typeNames(config) }))(makeReadDocument({ reader, demoReader, logger })),
     accept: acceptDocument,
     crossCheck,
   };

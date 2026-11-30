@@ -30,7 +30,10 @@ function parseJson(text) {
  * history, view and restore. The server is the judge (same validator as the save); the browser only
  * catches JSON syntax errors early and points at them.
  */
-export function RulesEditor({ api, tenantId, rules, canWrite, lang }) {
+export function RulesEditor({ api, tenantId, rules, canWrite, lang, onSaved = null }) {
+  const line = rules.line || 'motor';
+  const productName = rules.product && rules.product.name ? (rules.product.name[lang] || rules.product.name.fr) : null;
+  const notSold = !rules.config; // a product this insurer does not sell yet: the editor starts from the platform's template
   const x = texts(lang).rules;
   const common = texts(lang).common;
   const fx = formText(lang);
@@ -39,29 +42,30 @@ export function RulesEditor({ api, tenantId, rules, canWrite, lang }) {
   const area = useRef(null);
   const [revision, setRevision] = useState(rules.revision);
   const [meta, setMeta] = useState({ updatedAt: rules.updatedAt, updatedBy: rules.updatedBy, updatedByEmail: rules.updatedByEmail });
-  const [baseline, setBaseline] = useState(pretty(rules.config));
-  const [text, setText] = useState(pretty(rules.config));
+  const [baseline, setBaseline] = useState(pretty(rules.config || rules.template));
+  const [text, setText] = useState(pretty(rules.config || rules.template));
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null); // { kind: ok|error|conflict, text, errors?, current? }
   const [history, setHistory] = useState(null);
   const [viewing, setViewing] = useState(null); // a version with its config
   const [restoreNote, setRestoreNote] = useState('');
-  const dirty = text !== baseline;
+  const changed = text !== baseline;
+  const dirty = changed || notSold; // a product not sold yet can be saved as is
   const draft = useMemo(() => parseJson(text), [text]); // the form edits this; it writes back as JSON
   const fieldErrors = feedback && feedback.errors ? feedback.errors : [];
 
   const loadHistory = useCallback(async () => {
-    try { setHistory((await api.listVersions(tenantId)).versions); } catch { setHistory([]); }
-  }, [api, tenantId]);
+    try { setHistory((await api.listVersions(tenantId, line)).versions); } catch { setHistory([]); }
+  }, [api, tenantId, line]);
   useEffect(() => { loadHistory(); }, [loadHistory]);
 
   useEffect(() => {
-    if (!dirty) return undefined;
+    if (!changed) return undefined;
     const warn = (e) => { e.preventDefault(); e.returnValue = x.leave; return x.leave; };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty, x.leave]);
+  }, [changed, x.leave]);
 
   const showJsonError = (err) => {
     setFeedback({ kind: 'error', text: x.jsonError(err.line, err.col, err.message) });
@@ -93,15 +97,16 @@ export function RulesEditor({ api, tenantId, rules, canWrite, lang }) {
   const check = () => run(async () => {
     const v = parsed();
     if (!v) return;
-    const res = await api.checkRules(tenantId, v);
+    const res = await api.checkRules(tenantId, v, line);
     setFeedback(res.ok ? { kind: 'ok', text: x.valid } : { kind: 'error', text: x.invalidTitle(res.errors.length), errors: res.errors });
   });
 
   const afterSave = async (res) => {
-    const fresh = await api.get(tenantId);
+    const fresh = { rules: await api.getRules(tenantId, line) };
     const t = pretty(fresh.rules.config);
     setRevision(fresh.rules.revision);
     setMeta({ updatedAt: fresh.rules.updatedAt, updatedBy: fresh.rules.updatedBy, updatedByEmail: fresh.rules.updatedByEmail });
+    if (notSold && onSaved) onSaved(); // the product is now sold: the page shows it as such
     setBaseline(t); setText(t); setNote(''); setRestoreNote(''); setViewing(null);
     setFeedback({ kind: 'ok', text: x.saved(res.revision) });
     loadHistory();
@@ -110,12 +115,12 @@ export function RulesEditor({ api, tenantId, rules, canWrite, lang }) {
   const save = () => run(async () => {
     const v = parsed();
     if (!v) return;
-    const res = await api.updateRules(tenantId, { config: v, expectedRevision: revision, reason: note });
+    const res = await api.updateRules(tenantId, { config: v, expectedRevision: revision, reason: note, line });
     await afterSave(res);
   });
 
   const reload = () => run(async () => {
-    const fresh = await api.get(tenantId);
+    const fresh = { rules: await api.getRules(tenantId, line) };
     const t = pretty(fresh.rules.config);
     setRevision(fresh.rules.revision);
     setMeta({ updatedAt: fresh.rules.updatedAt, updatedBy: fresh.rules.updatedBy, updatedByEmail: fresh.rules.updatedByEmail });
@@ -123,9 +128,9 @@ export function RulesEditor({ api, tenantId, rules, canWrite, lang }) {
     loadHistory();
   });
 
-  const openVersion = (rev) => run(async () => { setViewing(await api.getVersion(tenantId, rev)); setRestoreNote(''); });
+  const openVersion = (rev) => run(async () => { setViewing(await api.getVersion(tenantId, rev, line)); setRestoreNote(''); });
   const restore = () => run(async () => {
-    const res = await api.restoreVersion(tenantId, { revision: viewing.revision, expectedRevision: revision, reason: restoreNote });
+    const res = await api.restoreVersion(tenantId, { revision: viewing.revision, expectedRevision: revision, reason: restoreNote, line });
     await afterSave(res);
   });
 
@@ -145,16 +150,17 @@ export function RulesEditor({ api, tenantId, rules, canWrite, lang }) {
   return (
     <section className="rules">
       <div className="rules-head">
-        <h2>{x.title}</h2>
+        <h2>{x.title(productName)}</h2>
         <p className="muted">
           {x.revision} {revision || 0}
           {meta.updatedAt ? ` · ${when(meta.updatedAt)} ${x.by} ${meta.updatedByEmail || meta.updatedBy}` : ` · ${x.never}`}
-          {dirty && <span className="badge warn">{x.unsaved}</span>}
+          {changed && <span className="badge warn">{x.unsaved}</span>}
         </p>
       </div>
       {!canWrite && <p className="muted">{x.readOnly}</p>}
+      {notSold && <p className="feedback ok">{canWrite ? x.notSold : x.notSoldReadOnly}</p>}
 
-      <div className="view-switch" role="tablist" aria-label={x.title}>
+      <div className="view-switch" role="tablist" aria-label={x.title(productName)}>
         {['form', 'json'].map((v) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'active' : ''} onClick={() => chooseView(v)}>{fx.views[v]}</button>
         ))}
@@ -162,19 +168,19 @@ export function RulesEditor({ api, tenantId, rules, canWrite, lang }) {
 
       {view === 'form' && (draft.error
         ? <div className="feedback error"><p>{fx.jsonFirst}</p><button type="button" onClick={() => chooseView('json')}>{fx.showJson}</button></div>
-        : <RulesForm config={draft.value} onChange={(next) => setText(pretty(next))} readOnly={!canWrite || busy} errors={fieldErrors} lang={lang} />)}
+        : <RulesForm config={draft.value} product={rules.product} onChange={(next) => setText(pretty(next))} readOnly={!canWrite || busy} errors={fieldErrors} lang={lang} />)}
 
       {view === 'json' && (
         <textarea
           ref={area} className="json" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
-          readOnly={!canWrite || busy} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off" rows={28} aria-label={x.title}
+          readOnly={!canWrite || busy} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off" rows={28} aria-label={x.title(productName)}
         />
       )}
 
       <div className="toolbar">
         {canWrite && view === 'json' && <button type="button" onClick={format} disabled={busy}>{x.format}</button>}
         <button type="button" onClick={check} disabled={busy}>{x.check}</button>
-        {canWrite && dirty && <button type="button" onClick={() => { setText(baseline); setFeedback(null); }} disabled={busy}>{x.reset}</button>}
+        {canWrite && changed && <button type="button" onClick={() => { setText(baseline); setFeedback(null); }} disabled={busy}>{x.reset}</button>}
       </div>
 
       {feedback && (
@@ -192,7 +198,7 @@ export function RulesEditor({ api, tenantId, rules, canWrite, lang }) {
           <label>{common.note}
             <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={common.notePh} minLength={5} maxLength={500} required />
           </label>
-          <button type="submit" disabled={busy || !dirty || note.trim().length < 5}>{x.saveAs((revision || 0) + 1)}</button>
+          <button type="submit" disabled={busy || !dirty || note.trim().length < 5}>{notSold ? x.startSelling : x.saveAs((revision || 0) + 1)}</button>
         </form>
       )}
 

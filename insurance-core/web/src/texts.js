@@ -25,7 +25,7 @@ export const TEXTS = {
       keyShown: 'Clé de chat web (affichée une seule fois, à transmettre à l’intégrateur) :',
     },
     rules: {
-      title: 'Règles (assurance auto)', revision: 'Révision', never: 'jamais enregistrées', by: 'par',
+      title: (product) => `Règles${product ? ` · ${product}` : ''}`, revision: 'Révision', never: 'jamais enregistrées', by: 'par',
       readOnly: 'Lecture seule : votre rôle ne permet pas de modifier les règles.',
       format: 'Mettre en forme', check: 'Vérifier', reset: 'Annuler mes modifications', saveAs: (n) => `Enregistrer comme révision ${n}`,
       valid: 'Règles valides.', invalidTitle: (n) => `${n} problème${n > 1 ? 's' : ''} à corriger :`,
@@ -34,6 +34,10 @@ export const TEXTS = {
       reload: 'Recharger la dernière version', saved: (n) => `Révision ${n} enregistrée. Elle s’applique aux nouveaux échanges sous une minute.`,
       unsaved: 'Modifications non enregistrées', leave: 'Vous avez des modifications non enregistrées. Quitter quand même ?',
       history: 'Historique', view: 'Voir', restore: 'Restaurer', restored: (n) => `restaurée depuis la révision ${n}`,
+      notSold: 'Vous ne proposez pas encore ce produit. Voici les règles de départ de la plateforme : adaptez-les, puis enregistrez-les pour le proposer à vos clients.',
+      notSoldReadOnly: 'Cet assureur ne propose pas encore ce produit.',
+      startSelling: 'Enregistrer et proposer ce produit',
+      products: 'Produits', sold: 'proposé', notSoldBadge: 'pas encore proposé',
       viewing: (n) => `Révision ${n} (lecture seule)`, restoreNote: 'Motif de la restauration', current: 'actuelle', noHistory: 'Aucune révision enregistrée pour l’instant.',
     },
     platform: {
@@ -73,7 +77,7 @@ export const TEXTS = {
       keyShown: 'Web chat key (shown once, give it to the integrator):',
     },
     rules: {
-      title: 'Rules (motor insurance)', revision: 'Revision', never: 'never saved', by: 'by',
+      title: (product) => `Rules${product ? ` · ${product}` : ''}`, revision: 'Revision', never: 'never saved', by: 'by',
       readOnly: 'Read only: your role cannot change the rules.',
       format: 'Format', check: 'Check', reset: 'Discard my changes', saveAs: (n) => `Save as revision ${n}`,
       valid: 'The rules are valid.', invalidTitle: (n) => `${n} problem${n > 1 ? 's' : ''} to fix:`,
@@ -82,6 +86,10 @@ export const TEXTS = {
       reload: 'Reload the latest version', saved: (n) => `Revision ${n} saved. New conversations use it within a minute.`,
       unsaved: 'Unsaved changes', leave: 'You have unsaved changes. Leave anyway?',
       history: 'History', view: 'View', restore: 'Restore', restored: (n) => `restored from revision ${n}`,
+      notSold: 'You do not sell this product yet. These are the platform\'s starting rules: adapt them, then save them to offer the product to your customers.',
+      notSoldReadOnly: 'This insurer does not sell this product yet.',
+      startSelling: 'Save and start selling this product',
+      products: 'Products', sold: 'sold', notSoldBadge: 'not sold yet',
       viewing: (n) => `Revision ${n} (read only)`, restoreNote: 'Reason for restoring', current: 'current', noHistory: 'No saved revision yet.',
     },
     platform: {

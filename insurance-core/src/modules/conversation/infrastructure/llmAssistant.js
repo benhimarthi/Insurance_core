@@ -11,14 +11,14 @@ function createLlmAssistant({ callModel }) {
   return {
     async respond({ message, language, stage, pendingQuestion, knowledge }) {
       const prompt = [
-        'You assist customers in an online car insurance quote chat. The customer just wrote a message that is not',
+        'You assist customers in an online insurance quote chat (the product is in the insurer information). The customer just wrote a message that is not',
         `a direct answer to the pending step (${stage}${pendingQuestion ? `: "${pendingQuestion}"` : ''}).`,
         'Classify the INTENT of the message (its meaning in context, never a single word):',
         '- "human": the customer asks to talk to a person, an advisor or an agent, or to be called back',
         '  ("je veux parler à un conseiller", "passez-moi quelqu\'un", "can someone call me"). A question that merely',
         '  mentions a person is NOT this ("une autre personne peut-elle conduire ?" is a "question")',
-        '- "question": the customer asks about this car insurance, its coverages, the documents, the process or the next steps',
-        '- "off_topic": unrelated to car insurance or to this quote',
+        '- "question": the customer asks about this insurance, its coverages, the documents, the process or the next steps',
+        '- "off_topic": unrelated to this insurance or to this quote',
         '- "unclear": anything else (an attempt to answer, a typo, a greeting, gibberish)',
         `For "question", answer in ${LANGUAGE_NAMES[language] || 'French'}, in at most 3 short sentences, using ONLY the insurer`,
         'information below. If it does not contain the answer, say you do not have this detail and that an advisor can help',

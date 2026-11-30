@@ -269,7 +269,7 @@ test('tenants callable: dispatches every action and rejects unknown ones', async
   assert.strictEqual(await code(call({ action: 'dropAll', tenantId: 'acme-insure' })), 'invalid-argument:Unknown action.');
   assert.strictEqual(await code(env.tenants.handle({ auth: env.platform, data: undefined })), 'invalid-argument:Unknown action.');
   assert.strictEqual(await code(env.tenants.handle({ auth: env.platform, data: { action: 'get', tenantId: 'acme-insure' } })), 'invalid-argument:REASON_REQUIRED');
-  assert.strictEqual(await code(call({ action: 'getRules', tenantId: 'acme-insure', line: 'home' })), 'invalid-argument:UNSUPPORTED_LINE');
+  assert.strictEqual(await code(call({ action: 'getRules', tenantId: 'acme-insure', line: 'pets' })), 'invalid-argument:UNSUPPORTED_LINE');
 });
 
 // ---------- the product definition (questions as data) ----------
@@ -320,4 +320,41 @@ test('rules: pricing roles, limits and policy lines are validated with paths', (
   const unpriced = clone(withProduct);
   delete unpriced.pricing.base.tiers;
   assert.ok(validateRuleConfig(unpriced).errors.some((e) => e.path === 'product.pricing.planField' && /tiers/.test(e.message)), 'every plan needs a base premium');
+});
+
+test('adding a product: the editor gets the home template, saving it starts selling it, the loader then offers both', async () => {
+  const db = new FakeFirestore();
+  const now = () => new Date('2026-11-27T10:00:00Z');
+  const auth = createAuthModule({ db, now });
+  const homeRules = require('../config/tenants/demo-insurer/home.json');
+  const { TEMPLATES } = require('../src/shared/product');
+  const tenants = createTenantsModule({
+    db, now, authorize: ({ caller, ...rest }) => auth.authorize({ auth: caller, ...rest }),
+    configTemplates: { motor: { ...template, product: TEMPLATES.motor }, home: { ...homeRules, product: TEMPLATES.home } },
+  });
+  const platform = { uid: 'plat', token: { email: 'plat@x.example', email_verified: true, platformRole: 'platform_admin', firebase: { sign_in_second_factor: 'totp' } } };
+  const P = { auth: platform, tenantId: 'acme-insure', reason: 'onboarding ticket 7' };
+  await tenants.createTenant({ ...P, name: 'Acme Assurance' });
+
+  let got = await tenants.getTenant(P);
+  assert.deepStrictEqual(got.products.map((p) => [p.line, p.active, p.revision]), [['motor', true, 1], ['home', false, 0]]);
+  assert.strictEqual(got.products[1].name.fr, 'Assurance habitation');
+
+  const home = await tenants.getRuleConfig({ ...P, line: 'home' });
+  assert.strictEqual(home.config, null);
+  assert.strictEqual(home.template.line, 'home');
+  assert.strictEqual(home.template.branding.insurerName, 'Acme Assurance');
+  assert.strictEqual(home.template.policy.numberPrefix, 'ACMEINSUH', 'home policies are numbered apart');
+  assert.ok(!Object.keys(home.template).some((k) => k.startsWith('_')) && !Object.keys(home.template.product).some((k) => k.startsWith('_')));
+  assert.deepStrictEqual(home.product.documents.map((d) => d.type), ['national_id', 'proof_of_address']);
+
+  const saved = await tenants.updateRuleConfig({ ...P, line: 'home', config: home.template, expectedRevision: 0, reason: 'start selling home insurance' });
+  assert.strictEqual(saved.revision, 1);
+  got = await tenants.getTenant(P);
+  assert.deepStrictEqual(got.products.map((p) => p.active), [true, true]);
+
+  const loaded = await createTenantLoader({ db })('acme-insure');
+  assert.deepStrictEqual(Object.keys(loaded.configs), ['motor', 'home']);
+  assert.strictEqual(loaded.config.line, 'motor');
+  assert.strictEqual(loaded.configs.home.version, homeRules.version);
 });

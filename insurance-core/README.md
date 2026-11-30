@@ -64,8 +64,13 @@ First people:
 3. Everyone else: invite them from the web app; they open the link, create their account and join.
 
 ## Insurers and their rules (tenants module)
-Each insurer has a rules JSON per line (today `motor`): questions, eligibility, risk, tariff, documents, policy,
-payment, branding. In the web app, **Insurer and rules** shows it two ways, editing the same draft:
+Each insurer has a rules JSON per product it sells (`motor` for car, `home` for home insurance): questions,
+eligibility, risk, tariff, documents, policy, payment, branding. **Insurer and rules** has a tab per product the
+platform offers; a product the insurer does not sell yet opens on the platform's starting rules
+(`config/tenants/demo-insurer/<line>.json` with `config/products/<line>.json`), and saving them starts selling it.
+When an insurer sells several products, the chat finds the one the customer names ("je veux assurer ma maison"),
+or asks; each case keeps its product, and its payment, decision and policy use that product's rules.
+Each editor shows the rules two ways, editing the same draft:
 - **Form**: the values changed day to day (prices, fees, multipliers, risk points and thresholds, eligibility
   outcomes and messages, city zones, documents, policy, payment, limits, branding); conditions are shown in plain
   language, and errors appear under their field.

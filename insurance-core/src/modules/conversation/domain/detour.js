@@ -1,5 +1,7 @@
 'use strict';
 
+const { nameOf } = require('../../../shared/product');
+
 /**
  * Detours: the customer writes something that is not an answer (a question about the insurance, or
  * something unrelated). The assistant answers from the insurer's own information, then the flow asks
@@ -37,7 +39,8 @@ function insurerKnowledge(config, { language = 'fr', documentLabels = [], paymen
   const pick = (l) => (l && (l[lang] || l.fr || l.en)) || '';
   const lines = [];
   const name = config.branding && config.branding.insurerName;
-  if (name) lines.push(`Insurer: ${name}. Product: car (motor) insurance, quote online.`);
+  const product = nameOf(config);
+  if (name) lines.push(`Insurer: ${name}. Product: ${product.en || product.fr}, quote online.`);
   for (const [key, info] of Object.entries(config.coverageInfo || {})) {
     const g = (info.guarantees || []).map(pick).filter(Boolean);
     lines.push(`Coverage "${pick(info.label) || key}"${g.length ? `: ${g.join('; ')}` : ''}.`);
@@ -49,7 +52,7 @@ function insurerKnowledge(config, { language = 'fr', documentLabels = [], paymen
   lines.push(paymentEnabled
     ? `After the customer accepts, a secure payment link is sent${config.payment && config.payment.linkExpiryMinutes ? ` (valid ${Math.round(config.payment.linkExpiryMinutes / 60)} hours)` : ''}; the contract arrives after payment.`
     : 'After the customer accepts, the insurer prepares the contract and follows up.');
-  lines.push('The premium depends on the driver, the vehicle and the city; it is only computed from the answers, never estimated in advance.');
+  lines.push('The premium is only computed from the answers to the questions, never estimated in advance.');
   lines.push('The customer can ask for an advisor at any time by writing "conseiller".');
   return lines.join('\n');
 }

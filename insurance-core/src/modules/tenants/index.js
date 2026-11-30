@@ -24,16 +24,17 @@ const { TENANT_STATUSES } = require('./domain/tenant');
  * @param authorize  ({ caller, tenantId, permission, reason }) => access context; from the auth module,
  *                   wired by the app: ({ caller, ...rest }) => authModule.authorize({ auth: caller, ...rest })
  * @param configTemplate  starting rules for a new insurer (a valid config; its tenant-specific fields are replaced)
+ * @param configTemplates starting rules per line ({ motor, home }), for adding a product to an insurer
  *
  * Every method takes the raw Firebase `auth` ({ uid, token }) as callables receive it.
  */
 function createTenantsModule({
-  db, authorize, configTemplate = null, now = () => new Date(),
+  db, authorize, configTemplate = null, configTemplates = {}, now = () => new Date(),
   store = createFirestoreTenantStore(db),
   keys = createCryptoKeyService(),
 } = {}) {
   if (typeof authorize !== 'function') throw new Error('createTenantsModule needs an authorize function (from the auth module).');
-  const deps = { authorizer: { authorize }, store, keys, clock: { now }, configTemplate };
+  const deps = { authorizer: { authorize }, store, keys, clock: { now }, configTemplate, configTemplates };
   const useCases = { ...makeTenantUseCases(deps), ...makeRuleConfigUseCases(deps) };
 
   const api = {};

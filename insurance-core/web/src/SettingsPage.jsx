@@ -38,7 +38,7 @@ export function SettingsPage({ api, whatsappApi = null, lang }) {
     );
   }
 
-  const { tenant, rules } = state;
+  const { tenant, rules, products } = state;
   return (
     <main className="settings">
       <section className="card">
@@ -52,8 +52,51 @@ export function SettingsPage({ api, whatsappApi = null, lang }) {
       </section>
       {whatsappApi && can('tenants:manage') && <PlatformReadGate permission="tenants:manage" lang={lang}><WhatsAppPanel key={tenantId} api={whatsappApi} tenantId={tenantId} lang={lang} /></PlatformReadGate>}
       {whatsappApi && !can('tenants:manage') && can('channel:manage') && <WhatsAppAdminCard key={tenantId} api={whatsappApi} tenantId={tenantId} lang={lang} />}
-      <RulesEditor key={`${tenantId}:${rules.revision}`} api={api} tenantId={tenantId} rules={rules} canWrite={can('config:write')} lang={lang} />
+      <ProductRules api={api} tenantId={tenantId} products={products || [{ line: 'motor', active: true, revision: rules.revision }]} canWrite={can('config:write')} lang={lang} onSaved={load} />
     </main>
+  );
+}
+
+/**
+ * The rules of each product the insurer sells (car, home), one tab per product the platform offers.
+ * A product not sold yet opens on the platform's starting rules; saving them starts selling it.
+ */
+function ProductRules({ api, tenantId, products, canWrite, lang, onSaved }) {
+  const x = texts(lang).rules;
+  const common = texts(lang).common;
+  const [line, setLine] = useState(() => {
+    let saved = null;
+    try { saved = window.localStorage.getItem('rules.line'); } catch { /* private mode */ }
+    return products.some((p) => p.line === saved) ? saved : products[0].line;
+  });
+  const choose = (l) => { setLine(l); try { window.localStorage.setItem('rules.line', l); } catch { /* private mode */ } };
+  const [rules, setRules] = useState(null);
+  const [error, setError] = useState(null);
+  const current = products.find((p) => p.line === line) || products[0];
+
+  useEffect(() => {
+    let live = true;
+    setRules(null); setError(null);
+    api.getRules(tenantId, line).then((r) => { if (live) setRules(r); }, (err) => { if (live) setError(err); });
+    return () => { live = false; };
+  }, [api, tenantId, line, current.revision]);
+
+  const nameOf = (p) => (p.name ? p.name[lang] || p.name.fr : p.line);
+  return (
+    <>
+      {products.length > 1 && (
+        <div className="view-switch products" role="tablist" aria-label={x.products}>
+          {products.map((p) => (
+            <button key={p.line} type="button" role="tab" aria-selected={p.line === line} className={p.line === line ? 'active' : ''} onClick={() => choose(p.line)}>
+              {nameOf(p)}{!p.active && <span className="badge">{x.notSoldBadge}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {error && <p role="alert" className="dash-error">{messageOf(error, lang)}</p>}
+      {!error && !rules && <p className="muted">{common.loading}</p>}
+      {rules && <RulesEditor key={`${tenantId}:${line}:${rules.revision}`} api={api} tenantId={tenantId} rules={rules} canWrite={canWrite} lang={lang} onSaved={onSaved} />}
+    </>
   );
 }
 

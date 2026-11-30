@@ -63,7 +63,7 @@ test('a question during the questions is answered, then the same question comes 
 
 test('off-topic messages get a polite redirect and the question again', async () => {
   const { last } = await play(['Bonjour', 'Il fait quelle météo à Rabat ?'], scriptedAssistant(byMessage));
-  assert.deepStrictEqual(last.replies, ['Je peux seulement vous aider pour votre assurance auto. Reprenons :', 'Quel âge avez-vous ?']);
+  assert.deepStrictEqual(last.replies, ['Je peux seulement vous aider pour votre demande d’assurance. Reprenons :', 'Quel âge avez-vous ?']);
 });
 
 test('unsafe or failed answers fall back to the usual re-ask: prices, errors, unclear', async () => {

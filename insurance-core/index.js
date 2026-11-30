@@ -155,7 +155,10 @@ function getTenantsModule() {
       db: firestore(),
       authorize: ({ caller, ...rest }) => auth.authorize({ auth: caller, ...rest }),
       // starting rules of a new insurer, with its own copy of the product's questions (to adapt in Assureur et règles)
-      configTemplate: { ...require('./config/tenants/demo-insurer/motor.json'), product: require('./config/products/motor.json') },
+      configTemplates: {
+        motor: { ...require('./config/tenants/demo-insurer/motor.json'), product: require('./config/products/motor.json') },
+        home: { ...require('./config/tenants/demo-insurer/home.json'), product: require('./config/products/home.json') },
+      },
     });
   }
   return tenantsModule;
