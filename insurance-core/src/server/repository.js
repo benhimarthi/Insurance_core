@@ -196,6 +196,8 @@ function createRepository(db, { now = () => new Date() } = {}) {
         for (const d of snap.docs) {
           const c = d.data();
           if (!c.flow || !stages.includes(c.flow.stage)) continue;
+          // staff discussed it: a business record now, whatever the conversation's stage
+          if (!(await db.collection(`tenants/${t.id}/cases/${d.id}/discussion`).limit(1).get()).empty) continue;
           const events = await eventsCol(t.id, d.id).get();
           for (const e of events.docs) await db.doc(`tenants/${t.id}/cases/${d.id}/events/${e.id}`).delete();
           if (c.customerId) {

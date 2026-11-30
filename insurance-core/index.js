@@ -41,6 +41,7 @@ const { createWhatsAppModule, createProviders, createCipher, createFirestoreSett
 const { createAlertsModule, createResendMailer, createFirestoreAlertStore, createFirestoreErrorCounter, withErrorCounting } = require('./src/modules/alerts');
 const { createProfileModule, createFirestoreProfileStore, createFirebaseNameSync } = require('./src/modules/profile');
 const { createProductImportModule, createFirestoreDraftStore, createPdfExtractor } = require('./src/modules/productImport');
+const { createDiscussionModule, createFirestoreDiscussionStore } = require('./src/modules/discussion');
 const { announceDecision, policyResentMessage, PAY } = require('./src/modules/conversation');
 const { createRepository } = require('./src/server/repository');
 const { createGemini } = require('./src/adapters/gemini');
@@ -65,7 +66,8 @@ const REQUIRE_MFA = defineString('REQUIRE_MFA', { default: 'true' }); // needs I
  * `verification` (the public page behind each policy's QR code), `whatsapp` (the WhatsApp channel of
  * every insurer: webhook, delivery job, settings callable), `alerts` (e-mails when a number is down,
  * messages are undeliverable or errors spike), `profile` (each staff member's own profile), `productImport`
- * (an insurer's PDF read into a draft of its rules, approved by someone else), or `all` (the default).
+ * (an insurer's PDF read into a draft of its rules, approved by someone else), `discussion` (each case's
+ * internal thread: mentions by e-mail, files), or `all` (the default).
  * See src/server/enabledModules.js for why it also reads the .env file itself.
  * The Firebase CLI checks every secret index.js declares, even with `--only functions:<name>`, so a
  * module whose secrets do not exist yet must not be defined at all.
@@ -83,6 +85,7 @@ const SECRETS_OF = {
   whatsapp: ['WHATSAPP_SECRETS_KEY', 'GEMINI_API_KEY', 'PHONE_PEPPER'],
   alerts: ['RESEND_API_KEY'], // Resend (resend.com): the e-mails
   productImport: ['GEMINI_API_KEY'], // reads the insurer's PDF
+  discussion: ['RESEND_API_KEY'], // mention e-mails (the alerts' sender)
 };
 const SECRET = {};
 for (const [mod, names] of Object.entries(SECRETS_OF)) {
@@ -99,7 +102,7 @@ const CONVERSATION_RUNS = ['conversation', 'whatsapp'].some(moduleEnabled); // t
 const GEMINI_MODEL = CONVERSATION_RUNS || moduleEnabled('productImport') ? defineString('GEMINI_MODEL', { default: 'gemini-2.5-flash' }) : null;
 // Cloud Storage bucket for customer documents and policies. Named explicitly: the "default bucket" the
 // runtime guesses can be the legacy <project>.appspot.com while new projects use <project>.firebasestorage.app.
-const STORAGE_BUCKET = ['conversation', 'underwriting', 'payment', 'whatsapp', 'productImport'].some(moduleEnabled) ? defineString('STORAGE_BUCKET', { default: '' }) : null;
+const STORAGE_BUCKET = ['conversation', 'underwriting', 'payment', 'whatsapp', 'productImport', 'discussion'].some(moduleEnabled) ? defineString('STORAGE_BUCKET', { default: '' }) : null;
 const bucket = () => getStorage(firebaseApp()).bucket(STORAGE_BUCKET.value() || undefined);
 // App Check on the web chat: off | monitor | enforce (see src/modules/conversation/interface/webChatHttp.js)
 const WEBCHAT_APP_CHECK = CONVERSATION_RUNS ? defineString('WEBCHAT_APP_CHECK', { default: 'off' }) : null;
@@ -112,8 +115,9 @@ const VERIFY_BASE_URL = ['verification', 'payment'].some(moduleEnabled) ? define
 // Meta retires Graph API versions: the Cloud API adapter uses this one.
 const WHATSAPP_GRAPH_VERSION = moduleEnabled('whatsapp') ? defineString('WHATSAPP_GRAPH_VERSION', { default: 'v21.0' }) : null;
 // Alerts: the sender (a domain verified in Resend) and the staff app link in the e-mails.
-const ALERTS_FROM = moduleEnabled('alerts') ? defineString('ALERTS_FROM', { default: '' }) : null;
-const STAFF_APP_URL = moduleEnabled('alerts') ? defineString('STAFF_APP_URL', { default: '' }) : null;
+const MAIL_PARAMS = ['alerts', 'discussion'].some(moduleEnabled);
+const ALERTS_FROM = MAIL_PARAMS ? defineString('ALERTS_FROM', { default: '' }) : null;
+const STAFF_APP_URL = MAIL_PARAMS ? defineString('STAFF_APP_URL', { default: '' }) : null;
 
 /** The functions that issue policies print the QR code: they need VERIFY_SECRET when verification is on. */
 const issuingSecrets = () => [...secretsOf('payment'), ...(moduleEnabled('verification') ? secretsOf('verification') : [])];
@@ -325,6 +329,41 @@ function getProductImportModule() {
   return productImportModule;
 }
 
+let discussionModule;
+function getDiscussionModule() {
+  if (!discussionModule) {
+    const db = firestore();
+    const auth = getAuthModule();
+    const repo = createRepository(db);
+    const profiles = createFirestoreProfileStore(db);
+    let mailer = null;
+    try { mailer = createResendMailer({ apiKey: SECRET.RESEND_API_KEY.value(), from: ALERTS_FROM.value() }); } catch (err) { log.error(`discussion: no mention e-mails (${err.message})`); }
+    const appUrl = (STAFF_APP_URL.value() || '').replace(/\/+$/, '');
+    discussionModule = createDiscussionModule({
+      authorize: ({ caller, ...rest }) => auth.authorize({ auth: caller, ...rest }),
+      cases: { exists: async (t, c) => !!(await repo.getCase(t, c)) },
+      history: { append: (t, c, event) => repo.appendEvent(t, c, event) },
+      store: createFirestoreDiscussionStore(db),
+      files: createFirebaseStorage(bucket()),
+      directory: {
+        // colleagues who can read cases, with the name and photo of their profile
+        people: async (t) => {
+          const readers = await auth.caseReaders(t);
+          const prof = await profiles.getMany(readers.map((r) => r.uid));
+          return readers.map((r) => ({ ...r, name: (prof[r.uid] && prof[r.uid].displayName) || null, photo: (prof[r.uid] && prof[r.uid].photo) || null }));
+        },
+      },
+      mailer,
+      links: {
+        caseUrl: (t, c) => `${appUrl}/#case=${encodeURIComponent(t)}/${encodeURIComponent(c)}`,
+        insurerName: async (t) => { const s = await db.doc(`tenants/${t}`).get(); return s.exists ? s.data().name : t; },
+      },
+      logger: log,
+    });
+  }
+  return discussionModule;
+}
+
 function getProfileModule() {
   if (!profileModule) {
     const auth = getAuthModule();
@@ -503,6 +542,13 @@ if (moduleEnabled('alerts')) {
 if (moduleEnabled('productImport')) {
   exports.productImport = callable((request) => getProductImportModule().handle({ auth: authOf(request), data: request.data }),
     { secrets: secretsOf('productImport'), timeoutSeconds: 300, memory: '1GiB', maxInstances: 3 }); // a long document takes a while to read
+}
+
+// ---------- discussion module: needs RESEND_API_KEY (mention e-mails, sent from ALERTS_FROM) ----------
+// discussion callable: { action: 'list' | 'people' | 'post' | 'fileLink', tenantId, caseId, ... }
+if (moduleEnabled('discussion')) {
+  exports.discussion = callable((request) => getDiscussionModule().handle({ auth: authOf(request), data: request.data }),
+    { secrets: secretsOf('discussion'), timeoutSeconds: 120, memory: '512MiB' }); // files up to 7 MB per message
 }
 
 // ---------- profile module: needs no secrets ----------

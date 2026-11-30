@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RequireAuth, TenantGate, TenantSwitcher, useAuth, useTenants } from 'insurance-dashboard-auth/react';
 import { t as dashText } from 'insurance-dashboard-auth';
 import { texts } from './texts.js';
@@ -17,10 +17,10 @@ import { profileText } from './profileText.js';
  * Login gate, header (insurer switcher, pages, sign-out) and the pages. The platform page sits
  * outside the insurer gate: the platform team must be able to create the very first insurer.
  */
-export function AppShell({ lang, renderQr, tenantsApi, casesApi, whatsappApi = null, alertsApi = null, profileApi = null, importApi = null }) {
+export function AppShell({ lang, renderQr, tenantsApi, casesApi, whatsappApi = null, alertsApi = null, profileApi = null, importApi = null, discussionApi = null }) {
   return (
     <RequireAuth lang={lang} renderQr={renderQr}>
-      <Pages lang={lang} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} alertsApi={alertsApi} profileApi={profileApi} importApi={importApi} />
+      <Pages lang={lang} tenantsApi={tenantsApi} casesApi={casesApi} whatsappApi={whatsappApi} alertsApi={alertsApi} profileApi={profileApi} importApi={importApi} discussionApi={discussionApi} />
     </RequireAuth>
   );
 }
@@ -42,12 +42,26 @@ function TabIcon({ id }) {
   );
 }
 
-function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi, profileApi, importApi }) {
+function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi, profileApi, importApi, discussionApi }) {
   const x = texts(lang).nav;
   const short = texts(lang).navShort || {};
   const auth = useAuth();
-  const { can, select } = useTenants();
-  const [page, setPage] = useState(null); // null: the first tab the person may use
+  const { can, select, choices } = useTenants();
+  // #case={tenantId}/{caseId}: the link of a mention e-mail. Read once, then removed from the address bar.
+  const [openCase] = useState(() => {
+    const m = /^#case=([a-z0-9-]+)\/([A-Za-z0-9_-]+)$/.exec(window.location.hash || '');
+    if (!m) return null;
+    try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch { /* old browsers: the hash stays */ }
+    return { tenantId: m[1], caseId: m[2] };
+  });
+  const [page, setPage] = useState(openCase ? 'cases' : null); // null: the first tab the person may use
+  // the insurers load after sign-in: switch to the link's insurer as soon as it is in the list
+  const linkDone = useRef(!openCase);
+  useEffect(() => {
+    if (linkDone.current || !(choices || []).some((c) => c.tenantId === openCase.tenantId)) return;
+    linkDone.current = true;
+    try { select(openCase.tenantId); } catch { /* not a member of that insurer */ }
+  }, [choices]); // eslint-disable-line react-hooks/exhaustive-deps
   const [me, setMe] = useState(null);      // the signed-in person's profile (header avatar, profile page)
   const uid = auth.user && auth.user.uid;
   useEffect(() => {
@@ -101,7 +115,7 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi, profileApi,
         : (
           <TenantGate lang={lang}>
             {current === 'settings' ? <PlatformReadGate permission="config:read" lang={lang}><SettingsPage api={tenantsApi} whatsappApi={whatsappApi} importApi={importApi} lang={lang} /></PlatformReadGate>
-              : current === 'cases' ? <CasesPage api={casesApi} lang={lang} />
+              : current === 'cases' ? <CasesPage api={casesApi} discussionApi={discussionApi} openCase={openCase} lang={lang} />
                 : <PlatformReadGate permission="members:read" lang={lang}><MembersPage lang={lang} profileApi={profileApi} /></PlatformReadGate>}
           </TenantGate>
         )}

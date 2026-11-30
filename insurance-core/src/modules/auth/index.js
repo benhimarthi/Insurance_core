@@ -81,6 +81,9 @@ function createAuthModule({
   api.memberUids = async (tenantId) => (await store.listMembers(tenantId)).map((m) => m.uid);
   /** Server-side only (alerts): the active administrators' e-mail addresses of an insurer. */
   api.tenantAdminEmails = async (tenantId) => (await store.listMembers(tenantId)).filter((m) => m.role === 'tenant_admin' && m.status === 'active' && m.email).map((m) => m.email);
+  /** Server-side only (discussion): the active members who can read the insurer's cases (who can be mentioned). */
+  api.caseReaders = async (tenantId) => (await store.listMembers(tenantId))
+    .filter((m) => m.status === 'active' && can(m.role, 'case:read')).map((m) => ({ uid: m.uid, email: m.email || null, role: m.role }));
   api.handle = createMembersController(api);
   return api;
 }

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useTenants } from 'insurance-dashboard-auth/react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth, useTenants } from 'insurance-dashboard-auth/react';
 import { casesText } from './casesText.js';
 import { caseErrorText } from './casesApi.js';
 import { formText, valueLabel } from './rulesFormText.js';
+import { CaseDiscussion } from './CaseDiscussion.jsx';
 
 const money = (n, cur, lang) => (n == null ? '—' : `${new Intl.NumberFormat(lang === 'en' ? 'en' : 'fr-FR').format(n)} ${cur || ''}`.trim());
 const when = (iso, lang) => (iso ? new Date(iso).toLocaleString(lang === 'en' ? 'en' : 'fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '');
@@ -14,7 +15,7 @@ function flatten(obj, prefix = '') {
 }
 
 /** The review queue and one case: everything needed to decide, and the decision. */
-export function CasesPage({ api, lang }) {
+export function CasesPage({ api, discussionApi = null, openCase = null, lang }) {
   const x = casesText(lang);
   const { active } = useTenants();
   const tenantId = active && active.tenantId;
@@ -28,7 +29,14 @@ export function CasesPage({ api, lang }) {
     setError(null);
     try { setList((await api.list(tenantId, view)).cases); } catch (err) { setError(err); setList([]); }
   }, [api, tenantId, view]);
-  useEffect(() => { setList(null); setSelected(null); load(); }, [load]);
+  // a link from a mention e-mail opens its case once the right insurer is active
+  const pending = useRef(openCase);
+  useEffect(() => {
+    const p = pending.current;
+    const open = p && p.tenantId === tenantId ? p.caseId : null;
+    if (open) pending.current = null;
+    setList(null); setSelected(open); load();
+  }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!tenantId) return null;
   return (
@@ -68,17 +76,18 @@ export function CasesPage({ api, lang }) {
       </section>
       <section className="case-detail">
         {selected
-          ? <CaseDetail key={selected} api={api} tenantId={tenantId} caseId={selected} lang={lang} onBack={() => setSelected(null)} onChanged={load} />
+          ? <CaseDetail key={selected} api={api} discussionApi={discussionApi} tenantId={tenantId} caseId={selected} lang={lang} onBack={() => setSelected(null)} onChanged={load} />
           : <p className="muted card">{x.select}</p>}
       </section>
     </main>
   );
 }
 
-function CaseDetail({ api, tenantId, caseId, lang, onBack, onChanged }) {
+function CaseDetail({ api, discussionApi, tenantId, caseId, lang, onBack, onChanged }) {
   const x = casesText(lang);
   const f = formText(lang);
   const { can } = useTenants();
+  const auth = useAuth();
   const [c, setC] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -249,6 +258,12 @@ function CaseDetail({ api, tenantId, caseId, lang, onBack, onChanged }) {
           <textarea value={msg} onChange={(ev) => setMsg(ev.target.value)} maxLength={1000} rows={3} required />
           <button type="submit" disabled={busy || !msg.trim()}>{x.send}</button>
         </form>
+      )}
+
+      {discussionApi && (
+        <div className="card">
+          <CaseDiscussion api={discussionApi} tenantId={tenantId} caseId={caseId} canWrite={can('case:comment')} myUid={auth.user && auth.user.uid} lang={lang} onPosted={load} />
+        </div>
       )}
 
       <div className="card">
