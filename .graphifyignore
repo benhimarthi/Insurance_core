@@ -1,0 +1,6 @@
+# Files that would only add noise to the knowledge graph (graphify also honors .gitignore)
+insurance-core.zip
+**/package-lock.json
+insurance-core/examples/output/
+insurance-core/web/dist/
+**/node_modules/

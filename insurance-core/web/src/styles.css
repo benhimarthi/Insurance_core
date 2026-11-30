@@ -474,3 +474,45 @@ label.attach { display: inline-flex; align-items: center; gap: 6px; min-height: 
 label.attach.disabled { opacity: .5; cursor: default; }
 label.attach input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 label.attach:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* case discussion as a floating chat: a button in the corner, the thread in a panel next to it */
+.disc-float { position: fixed; right: 24px; bottom: 24px; z-index: 15; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; pointer-events: none; }
+.disc-float > * { pointer-events: auto; }
+.disc-fab {
+  position: relative; margin: 0; width: 60px; height: 60px; border-radius: 50%; border: 0; padding: 0;
+  display: grid; place-items: center; background: var(--accent); color: var(--on-accent);
+  box-shadow: 0 10px 28px rgb(15 42 46 / .28); transition: transform var(--t, .2s) var(--ease, ease), box-shadow var(--t, .2s);
+}
+.disc-fab:hover { background: var(--accent); filter: brightness(1.08); transform: translateY(-2px); box-shadow: 0 14px 34px rgb(15 42 46 / .32); } /* not the general button hover (white): the icon is white */
+.disc-fab svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.disc-badge {
+  position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
+  background: var(--wait); color: #0F2A2E; font-size: .75rem; font-weight: 700; display: grid; place-items: center; border: 2px solid var(--bg);
+}
+.disc-badge.mention { background: #F5F0E6; color: var(--accent); }
+.disc-panel {
+  width: min(420px, calc(100vw - 32px)); max-height: min(72vh, 680px); display: flex; flex-direction: column;
+  background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 18px 50px rgb(15 42 46 / .28);
+  padding: 16px 16px 10px; transform-origin: bottom right; animation: disc-in .18s ease-out;
+}
+.disc-panel[hidden] { display: none; }
+@keyframes disc-in { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .disc-panel { animation: none; } .disc-fab { transition: none; } }
+.disc-head { display: flex; align-items: flex-start; gap: 8px; }
+.disc-head > div { flex: 1; min-width: 0; }
+.disc-head h2 { margin: 0 0 2px; font-size: 1.1rem; }
+.disc-head p.muted { margin: 0; font-size: .8rem; }
+.disc-close { margin: 0; min-width: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
+.disc-body { flex: 1; min-height: 80px; overflow-y: auto; overscroll-behavior: contain; margin: 8px -6px 0; padding: 0 6px; }
+.disc-panel ol.thread { margin: 6px 0; }
+.disc-panel .composer { margin-top: 8px; }
+.disc-panel .composer textarea { min-height: 56px; max-height: 160px; }
+.disc-panel ul.mentions { top: auto; bottom: 100%; margin: 0 0 4px; } /* the panel sits at the bottom: suggestions open upwards */
+.disc-idle { margin: 6px 0 0; font-size: .75rem; text-align: center; }
+/* phones: above the bottom bar, the panel nearly full width */
+@media (max-width: 600px) {
+  .disc-float { right: 16px; left: 16px; bottom: calc(12px + 64px + 14px); }
+  .disc-fab { width: 56px; height: 56px; }
+  .disc-panel { width: 100%; max-height: calc(100vh - 12px - 64px - 14px - 56px - 12px - 72px); }
+}

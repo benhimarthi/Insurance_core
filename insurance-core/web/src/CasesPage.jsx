@@ -31,10 +31,12 @@ export function CasesPage({ api, discussionApi = null, openCase = null, lang }) 
   }, [api, tenantId, view]);
   // a link from a mention e-mail opens its case once the right insurer is active
   const pending = useRef(openCase);
+  const [fromLink, setFromLink] = useState(false);
   useEffect(() => {
     const p = pending.current;
     const open = p && p.tenantId === tenantId ? p.caseId : null;
     if (open) pending.current = null;
+    setFromLink(!!open); // a mention e-mail: open the discussion too
     setList(null); setSelected(open); load();
   }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -57,7 +59,7 @@ export function CasesPage({ api, discussionApi = null, openCase = null, lang }) 
           <ul>
             {list.map((c) => (
               <li key={c.caseId}>
-                <button type="button" className={`case-item ${selected === c.caseId ? 'active' : ''}`} onClick={() => setSelected(c.caseId)}>
+                <button type="button" className={`case-item ${selected === c.caseId ? 'active' : ''}`} onClick={() => { setFromLink(false); setSelected(c.caseId); }}>
                   <span className="case-item-top">
                     <strong>{c.waitingBecause ? (x.why[c.waitingBecause] || c.waitingBecause) : (x.status[c.status] || c.status)}</strong>
                     <span className="muted">{when(c.updatedAt, lang)}</span>
@@ -76,14 +78,14 @@ export function CasesPage({ api, discussionApi = null, openCase = null, lang }) 
       </section>
       <section className="case-detail">
         {selected
-          ? <CaseDetail key={selected} api={api} discussionApi={discussionApi} tenantId={tenantId} caseId={selected} lang={lang} onBack={() => setSelected(null)} onChanged={load} />
+          ? <CaseDetail key={selected} api={api} discussionApi={discussionApi} tenantId={tenantId} caseId={selected} lang={lang} onBack={() => { setFromLink(false); setSelected(null); }} onChanged={load} fromLink={fromLink} />
           : <p className="muted card">{x.select}</p>}
       </section>
     </main>
   );
 }
 
-function CaseDetail({ api, discussionApi, tenantId, caseId, lang, onBack, onChanged }) {
+function CaseDetail({ api, discussionApi, tenantId, caseId, lang, onBack, onChanged, fromLink = false }) {
   const x = casesText(lang);
   const f = formText(lang);
   const { can } = useTenants();
@@ -261,9 +263,7 @@ function CaseDetail({ api, discussionApi, tenantId, caseId, lang, onBack, onChan
       )}
 
       {discussionApi && (
-        <div className="card">
-          <CaseDiscussion api={discussionApi} tenantId={tenantId} caseId={caseId} canWrite={can('case:comment')} myUid={auth.user && auth.user.uid} lang={lang} onPosted={load} />
-        </div>
+        <CaseDiscussion api={discussionApi} tenantId={tenantId} caseId={caseId} canWrite={can('case:comment')} myUid={auth.user && auth.user.uid} lang={lang} onPosted={load} startOpen={fromLink} />
       )}
 
       <div className="card">

@@ -64,8 +64,10 @@ First people:
 3. Everyone else: invite them from the web app; they open the link, create their account and join.
 
 ## Case discussion (discussion module)
-Each case has an internal thread on its page, under **Discussion interne**: staff write to each other there,
-never to the customer. Typing `@` lists the colleagues who can read cases; each one mentioned gets an e-mail
+Each case has an internal thread, behind the round chat button in the bottom-right corner of its page (a badge
+counts new messages, `@` when you are mentioned). It opens next to the button and closes by itself after 3 minutes
+without activity, keeping a message being written; the link of a mention e-mail opens the case with it open.
+Staff write to each other there, never to the customer. Typing `@` lists the colleagues who can read cases; each one mentioned gets an e-mail
 (sent through Resend, from `ALERTS_FROM`) saying who mentioned them on which case, with a link that opens it
 (`STAFF_APP_URL/#case=<insurer>/<case>`); the message itself is never in the e-mail. Messages can carry up to
 3 files (PDF, JPEG, PNG, WebP, Word, Excel; 5 MB each, 7 MB per message), checked on their content. Messages
