@@ -9,12 +9,26 @@ const labelOf = (p) => (p ? p.name || (p.email ? p.email.split('@')[0] : p.uid) 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const kb = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`);
 
+const IDLE_MS = 3 * 60 * 1000; // the panel closes by itself after this long without activity in it
+const seenKey = (tenantId, caseId) => `disc.seen.${tenantId}.${caseId}`;
+const readSeen = (k) => { try { return window.localStorage.getItem(k) || ''; } catch { return ''; } };
+const writeSeen = (k, v) => { try { window.localStorage.setItem(k, v); } catch { /* private mode */ } };
+
 /**
- * The internal discussion of a case: the team's messages (never shown to the customer), @mentions
- * (the person gets an e-mail with the link, not the text) and files. Messages are never edited or deleted.
+ * The internal discussion of a case, as a floating chat: a button in the corner (with the number of new
+ * messages, and a mark when you are mentioned) opens the thread in a panel next to it. The panel closes
+ * by itself after a few minutes without activity; a message being written is kept for the next opening.
+ * The team's messages are never shown to the customer; @mentions e-mail a link (not the text); files;
+ * messages are never edited or deleted.
  */
-export function CaseDiscussion({ api, tenantId, caseId, canWrite, myUid, lang, onPosted = null }) {
+export function CaseDiscussion({ api, tenantId, caseId, canWrite, myUid, lang, onPosted = null, startOpen = false }) {
   const x = discussionText(lang);
+  const [open, setOpen] = useState(startOpen);
+  const [seen, setSeen] = useState(() => readSeen(seenKey(tenantId, caseId)));
+  const fab = useRef(null);
+  const panel = useRef(null);
+  const threadRef = useRef(null);
+  const idle = useRef(null);
   const [comments, setComments] = useState(null);
   const [people, setPeople] = useState([]);
   const [error, setError] = useState(null);
@@ -27,6 +41,40 @@ export function CaseDiscussion({ api, tenantId, caseId, canWrite, myUid, lang, o
   useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
   useEffect(() => { api.people(tenantId).then((r) => setPeople(r.people), () => setPeople([])); }, [api, tenantId]);
   const byUid = useMemo(() => new Map(people.map((p) => [p.uid, p])), [people]);
+
+  // new since the last time this person had the panel open (their own messages never count)
+  const unseen = (comments || []).filter((c) => c.at > seen && c.author.uid !== myUid);
+  const mentioned = unseen.some((c) => c.mentions.includes(myUid));
+  const latest = comments && comments.length ? comments[comments.length - 1].at : '';
+  useEffect(() => { // reading the open panel marks everything as seen
+    if (!open || !latest || latest <= seen) return;
+    writeSeen(seenKey(tenantId, caseId), latest);
+    setSeen(latest);
+  }, [open, latest]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // the newest message in view
+    if (open && threadRef.current) threadRef.current.scrollTop = threadRef.current.scrollHeight;
+  }, [open, comments && comments.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const close = useCallback((refocus = true) => {
+    setOpen(false);
+    if (refocus && fab.current) fab.current.focus();
+  }, []);
+  // any activity in the panel restarts the countdown; none for IDLE_MS closes it
+  const touch = useCallback(() => {
+    clearTimeout(idle.current);
+    idle.current = setTimeout(() => close(false), IDLE_MS);
+  }, [close]);
+  useEffect(() => {
+    if (!open) { clearTimeout(idle.current); return undefined; }
+    touch();
+    const first = panel.current && panel.current.querySelector('textarea');
+    if (first && !startOpen) first.focus();
+    // Escape closes it from anywhere on the page (focus may have left the panel, e.g. after sending);
+    // the @ suggestions take it first (they call preventDefault)
+    const onKey = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) close(); };
+    window.addEventListener('keydown', onKey);
+    return () => { clearTimeout(idle.current); window.removeEventListener('keydown', onKey); };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openFile = async (c, f) => {
     const w = window.open('', '_blank'); // opened on the click itself, or browsers block it
@@ -45,9 +93,20 @@ export function CaseDiscussion({ api, tenantId, caseId, canWrite, myUid, lang, o
   };
 
   return (
-    <section className="discussion" aria-labelledby="disc-title">
-      <h2 id="disc-title">{x.title}</h2>
-      <p className="muted">{x.hint}</p>
+    <div className="disc-float">
+      <section
+        id="disc-panel" ref={panel} className="discussion disc-panel" hidden={!open} role="dialog" aria-labelledby="disc-title"
+        onPointerDown={touch} onKeyDown={touch}
+        onInput={touch} onScrollCapture={touch} onFocusCapture={touch}
+      >
+        <div className="disc-head">
+          <div>
+            <h2 id="disc-title">{x.title}</h2>
+            <p className="muted">{x.hint}</p>
+          </div>
+          <button type="button" className="disc-close" onClick={() => close()} aria-label={x.close} title={x.close}>✕</button>
+        </div>
+        <div className="disc-body" ref={threadRef}>
       {comments === null && <p className="muted">…</p>}
       {comments && comments.length === 0 && <p className="muted">{x.empty}</p>}
       {comments && comments.length > 0 && (
@@ -80,6 +139,7 @@ export function CaseDiscussion({ api, tenantId, caseId, canWrite, myUid, lang, o
       )}
       {error && <p role="alert" className="dash-error">{error}</p>}
       {notice && <p role="status" className="muted">{notice}</p>}
+        </div>
       {canWrite
         ? <Composer api={api} tenantId={tenantId} caseId={caseId} people={people} myUid={myUid} lang={lang}
             onSent={async (out) => {
@@ -91,7 +151,19 @@ export function CaseDiscussion({ api, tenantId, caseId, canWrite, myUid, lang, o
             }}
             onError={(err) => setError(errText(err))} />
         : <p className="muted">{x.readOnly}</p>}
-    </section>
+        <p className="muted disc-idle">{x.autoClose}</p>
+      </section>
+      <button
+        type="button" ref={fab} className={`disc-fab ${open ? 'open' : ''}`} onClick={() => (open ? close() : setOpen(true))}
+        aria-expanded={open} aria-controls="disc-panel"
+        aria-label={open ? x.close : x.openLabel(unseen.length, mentioned)} title={open ? x.close : x.title}
+      >
+        {open
+          ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z" /><path d="M8 8.5h8M8 12h5" /></svg>}
+        {!open && unseen.length > 0 && <span className={`disc-badge ${mentioned ? 'mention' : ''}`} aria-hidden="true">{mentioned ? '@' : unseen.length > 9 ? '9+' : unseen.length}</span>}
+      </button>
+    </div>
   );
 }
 
@@ -129,7 +201,7 @@ function Composer({ api, tenantId, caseId, people, myUid, lang, onSent, onError 
       if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => (a - 1 + matches.length) % matches.length); return; }
       if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(matches[active]); return; }
     }
-    if (e.key === 'Escape') setQuery(null);
+    if (e.key === 'Escape' && query !== null) { e.preventDefault(); setQuery(null); }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
   };
 
