@@ -24,7 +24,8 @@ function makeRequestPayment({ gateways, messages, isApprovedForIssuance }) {
     if (!c.flow || !['confirmed', 'payment'].includes(c.flow.stage)) throw new Error('The customer has not accepted the premium yet.');
 
     const amount = finalPremium(c);
-    const priceText = (a) => formatMoney(a, config.currency, lang === 'en' ? 'en' : 'fr').replace(` ${config.currency}`, '');
+    // the message adds the currency itself: drop it from the formatted amount, after it (fr) or before it (en)
+    const priceText = (a) => formatMoney(a, config.currency, lang === 'en' ? 'en' : 'fr').replace(` ${config.currency}`, '').replace(`${config.currency} `, '');
 
     if (canReuseLink(c.payment, amount, now)) {
       return { caseDoc: c, replies: [messages.link(lang, c.payment.url, priceText(amount), config.currency)], events: [] };
