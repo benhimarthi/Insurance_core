@@ -95,7 +95,7 @@ function Pages({ lang, tenantsApi, casesApi, whatsappApi, alertsApi, profileApi,
           ))}
         </nav>
         {profileApi && (
-          <button type="button" className={`me${current === 'profile' ? ' active' : ''}`} onClick={() => setPage('profile')} aria-label={profileText(lang).open} title={profileText(lang).open}>
+          <button type="button" className={`me${myName ? '' : ' photo-only'}${current === 'profile' ? ' active' : ''}`} onClick={() => setPage('profile')} aria-label={profileText(lang).open} title={profileText(lang).open}>
             <Avatar photo={me && me.photo} name={myName} email={auth.user && auth.user.email} size={36} />
             {myName && <span className="me-name">{myName}</span>}
           </button>
