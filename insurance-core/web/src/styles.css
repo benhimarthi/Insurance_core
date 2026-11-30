@@ -386,7 +386,12 @@ ul.home-links li button { display: flex; flex-direction: column; align-items: fl
 .person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .person-text { display: flex; flex-direction: column; min-width: 0; }
 .person-name { font-weight: 500; overflow-wrap: anywhere; }
-@media (max-width: 600px) { .dash-header .me { padding-right: 3px; } .dash-header .me .me-name { display: none; } }
+/* the photo alone (no name, or a phone): a round button with the photo centred, not an oval */
+.dash-header .me.photo-only { width: 44px; height: 44px; min-height: 0; padding: 0; justify-content: center; border-radius: 50%; flex: none; }
+@media (max-width: 600px) {
+  .dash-header .me { width: 44px; height: 44px; min-height: 0; padding: 0; justify-content: center; border-radius: 50%; flex: none; }
+  .dash-header .me .me-name { display: none; }
+}
 section.insurer .dash-tenant-switcher { flex-wrap: wrap; }
 section.insurer .dash-tenant-switcher select { max-width: 100%; min-width: 0; }
 
