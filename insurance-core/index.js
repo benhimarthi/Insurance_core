@@ -52,8 +52,11 @@ const { AppError } = require('./src/server/util');
 // project's regional CPU quota counts the sum of the ceilings (maxInstances x CPU) across functions: keep it
 // low by default (staff callables, payments), raise it only for the customer-facing endpoints (web chat,
 // WhatsApp webhook) and keep the scheduled jobs at 1. Raise the quota in Google Cloud before raising these.
-setGlobalOptions({ region: 'europe-west1', maxInstances: 3 });
-const CUSTOMER_FACING = 10; // web chat and WhatsApp webhook
+// A deploy also needs headroom: each updated function briefly runs its new version next to the old one, so
+// with 17 functions the ceilings must stay well under the quota (about 35 CPUs here). Each instance serves up
+// to 80 requests at once, so 2 instances per staff function and 5 per chat entry point leave plenty of room.
+setGlobalOptions({ region: 'europe-west1', maxInstances: 2 });
+const CUSTOMER_FACING = 5; // web chat and WhatsApp webhook
 const SCHEDULED = 1;        // one run at a time
 
 const FIRESTORE_DATABASE_ID = defineString('FIRESTORE_DATABASE_ID', { default: '(default)' });
@@ -506,7 +509,7 @@ if (moduleEnabled('payment')) {
 // GET /v/{tenantId}/{policyNumber}/{code}[?lang=en][&format=json] through Hosting (or the function URL directly).
 // Public: Hosting caches nothing (no-store) and maxInstances stays low; add a rate limit for production.
 if (moduleEnabled('verification')) {
-  exports.verify = onRequest({ secrets: secretsOf('verification'), timeoutSeconds: 30, memory: '256MiB', maxInstances: 3 }, respond((req) => {
+  exports.verify = onRequest({ secrets: secretsOf('verification'), timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, respond((req) => {
     if (req.method !== 'GET') return { status: 405, body: { error: 'method_not_allowed' } };
     const s = segments(req);
     const [tenantId, policyNumber, code] = s[0] === 'v' ? s.slice(1) : s;
@@ -541,7 +544,7 @@ if (moduleEnabled('alerts')) {
 // productImport callable: import a PDF into a draft, edit, submit, approve (someone else) or send back
 if (moduleEnabled('productImport')) {
   exports.productImport = callable((request) => getProductImportModule().handle({ auth: authOf(request), data: request.data }),
-    { secrets: secretsOf('productImport'), timeoutSeconds: 300, memory: '1GiB', maxInstances: 3 }); // a long document takes a while to read
+    { secrets: secretsOf('productImport'), timeoutSeconds: 300, memory: '1GiB', maxInstances: 2 }); // a long document takes a while to read
 }
 
 // ---------- discussion module: needs RESEND_API_KEY (mention e-mails, sent from ALERTS_FROM) ----------
