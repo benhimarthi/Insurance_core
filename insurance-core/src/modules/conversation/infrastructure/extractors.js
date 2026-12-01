@@ -12,16 +12,16 @@ const { parseNumber, parseBoolean, parseChoice, parseCorrection } = require('../
 /** Offline, deterministic: answers the question being asked. Ideal for demos and tests. */
 function createMockExtractor() {
   return {
-    async extract({ message, question, questions = [], answers = {} }) {
+    async extract({ message, question = null, questions = [], answers = {} }) {
       let value;
-      switch (question.type) {
+      switch (question && question.type) { // no question pending (documents, quote): corrections only
         case 'number': value = parseNumber(message); break;
         case 'boolean': value = parseBoolean(message); break;
         case 'enum': value = parseChoice(question.choices, message); break;
         case 'text': value = String(message).trim().slice(0, 60) || undefined; break;
         default: value = undefined;
       }
-      return { fields: value === undefined ? {} : { [question.path]: value }, corrections: parseCorrection(message, questions, answers, question.path) };
+      return { fields: value === undefined ? {} : { [question.path]: value }, corrections: parseCorrection(message, questions, answers, question ? question.path : null) };
     },
   };
 }
@@ -38,7 +38,7 @@ function createMockExtractor() {
 function createLlmExtractor({ callModel, fallback = createMockExtractor(), logger = console }) {
   const backup = async (args) => { try { return await fallback.extract(args); } catch { return { fields: {} }; } };
   return {
-    async extract({ message, language, question, questions, answers = {} }) {
+    async extract({ message, language, question = null, questions, answers = {} }) {
       const get = (path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), answers);
       const known = Object.fromEntries(questions.map((q) => [q.path, get(q.path)]).filter(([, v]) => v != null));
       const spec = questions.map((q) => {
@@ -49,7 +49,8 @@ function createLlmExtractor({ callModel, fallback = createMockExtractor(), logge
       });
       const prompt = [
         'You extract insurance application fields from a customer message.',
-        `The customer writes in "${language}". The question just asked was about: ${question.path}.`,
+        question ? `The customer writes in "${language}". The question just asked was about: ${question.path}.`
+          : `The customer writes in "${language}". No question is pending (all were answered): report only corrections.`,
         'Return ONLY a JSON object mapping field path to value. Rules:',
         '- Include a field only if the customer explicitly stated it. Never guess.',
         '- Numbers must be JSON numbers, booleans true/false, enums one of the allowed values.',
@@ -76,9 +77,11 @@ function createLlmExtractor({ callModel, fallback = createMockExtractor(), logge
         logger.error(`answer reader: model failed (${String(err.message).slice(0, 120)}), rule-based reader used`);
       }
       // the question just asked, or a correction the model missed: the rule-based reader fills them in
-      if (!Object.prototype.hasOwnProperty.call(fields, question.path) || !Object.keys(corrections).length) {
+      if (!question) fields = {}; // nothing was asked: only corrections count
+      const missedPending = !!question && !Object.prototype.hasOwnProperty.call(fields, question.path);
+      if (missedPending || !Object.keys(corrections).length) {
         const b = await backup({ message, language, question, questions, answers });
-        if (!Object.prototype.hasOwnProperty.call(fields, question.path)) fields = { ...fields, ...(b.fields || {}) };
+        if (missedPending) fields = { ...fields, ...(b.fields || {}) };
         if (!Object.keys(corrections).length) corrections = b.corrections || {};
       }
       return { fields, corrections };

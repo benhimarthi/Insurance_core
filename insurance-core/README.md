@@ -123,7 +123,11 @@ A customer can correct an earlier answer at any question ("I meant SUV", "je me 
 "en fait j'habite à Casablanca"): Gemini reports it as a correction (the rule-based reader catches correction words
 with a choice of a question already answered). The answer is updated with its derived fields (the city's risk zone),
 confirmed ("C'est corrigé : SUV / 4x4."), recorded in the case's history, and the pending question comes back. An
-answer is never overwritten without an explicit correction.
+answer is never overwritten without an explicit correction. Corrections also work after the questions: while the
+documents are awaited (they are asked again), and at the quote, where the documents are checked against the new
+answer and the case is priced again: a new quote, or a referral when the documents now disagree ("en fait j'ai
+52 ans" against an ID card that says 38). At the quote, "Non, je me suis trompé…" is a correction, not a refusal.
+Once the payment link is sent, a change goes through an advisor.
 
 When a message is not an answer, the assistant (Gemini) steps in before the flow asks its step again:
 - **a question** about the insurance (coverages, documents, process): answered from the insurer's own information

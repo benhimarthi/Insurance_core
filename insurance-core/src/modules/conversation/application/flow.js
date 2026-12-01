@@ -3,7 +3,7 @@
 const { CASE_STATUS, ACTOR, EVENT, newEvent, caseStatusFromEngine, finalPremium } = require('../../../shared/cases');
 const { questionsFor, getPath, setPath, validateValue, formatQuestion } = require('../domain/questions');
 const { MESSAGES, DOC, PAY, CORRECTED, t, quoteMessage } = require('../domain/messages');
-const { detectLanguage, parseBoolean, wantsHuman } = require('../domain/nlu');
+const { detectLanguage, parseBoolean, wantsHuman, wantsCorrection } = require('../domain/nlu');
 const { MAX_DETOURS, sanitizeAnswer, insurerKnowledge } = require('../domain/detour');
 const { offeredProducts, pickProduct, productQuestion } = require('../domain/products');
 const { introOf, configFor } = require('../../../shared/product');
@@ -31,6 +31,37 @@ const SYSTEM = { kind: ACTOR.SYSTEM, id: 'conversation-flow' };
 const DETOUR_STAGES = ['asking', 'documents', 'quoted']; // the steps where the assistant reads the customer's intent
 
 /** The next unanswered question of the product (the config's definition, or its line's template). */
+/** Sets an answer and the fields derived from it (the city's risk zone); records both in `applied`. */
+function setWithDerived(c, def, value, config, applied) {
+  setPath(c.input, def.path, value);
+  applied[def.path] = value;
+  for (const d of def.derived) {
+    const derived = d.compute(value, config);
+    if (derived == null) continue;
+    setPath(c.input, d.id, derived);
+    applied[d.id] = derived;
+  }
+}
+
+/**
+ * "I meant SUV": earlier answers the customer explicitly corrects (never a silent overwrite). Only answers
+ * already given, validated like any answer, and only when the value really changes. Returns the corrected
+ * questions and the confirmation for the customer (null when nothing changed).
+ */
+function applyCorrections(c, config, corrections, questions, { pendingPath = null, applied, lang }) {
+  const corrected = [];
+  for (const [path, raw] of Object.entries(corrections || {})) {
+    const def = questions.find((x) => x.path === path);
+    if (!def || path === pendingPath || getPath(c.input, path) == null) continue;
+    const check = validateValue(def, raw);
+    if (!check.ok || check.value === getPath(c.input, path)) continue;
+    setWithDerived(c, def, check.value, config, applied);
+    corrected.push(def);
+  }
+  const note = corrected.length ? (CORRECTED[lang] || CORRECTED.fr)(corrected.map((def) => answerLabel(def, getPath(c.input, def.path), lang))) : null;
+  return { corrected, note };
+}
+
 /** An answer as the customer reads it: the choice's label, oui/non, or the value itself. */
 function answerLabel(def, value, lang) {
   if (def.type === 'enum') { const ch = def.choices.find((x) => x.value === value); return ch ? ch.labels[lang] || ch.labels.fr : String(value); }
@@ -153,6 +184,23 @@ function makeFlow(ports) {
    * configs: the rules of each product the insurer sells ({ motor, home }); config: the one to use when
    * there are no configs (one product). A case keeps the product chosen at its start.
    */
+  /**
+   * After the questions (documents, quote): a text message may correct an earlier answer. Returns null,
+   * or { note, event } once the correction is applied.
+   */
+  async function correctionAfterQuestions(c, message, lang, config) {
+    if (!String(message).trim()) return null;
+    const questions = questionsFor(config);
+    let out;
+    try { out = await extractor.extract({ message, language: lang, question: null, questions, answers: c.input }); } catch { return null; }
+    const applied = {};
+    const { corrected, note } = applyCorrections(c, config, out && out.corrections, questions, { applied, lang });
+    if (!corrected.length) return null;
+    const event = newEvent({ type: EVENT.INPUT_UPDATED, actor: { kind: ACTOR.CUSTOMER, id: c.customerId || 'customer' },
+      payload: { fields: applied, corrected: corrected.map((def) => def.path), stage: c.flow.stage } });
+    return { note, event };
+  }
+
   return async function handleMessage({ caseDoc, message = '', attachments = [], config: oneConfig, configs = null, now = new Date() }) {
     const c = structuredClone(caseDoc);
     c.flow = c.flow || { stage: 'new', pending: null, retries: 0 };
@@ -202,27 +250,7 @@ function makeFlow(ports) {
         const { fields, corrections } = await extractor.extract({ message, language: lang, question: q, questions, answers: c.input });
 
         const applied = {};
-        const setWithDerived = (def, value) => {
-          setPath(c.input, def.path, value);
-          applied[def.path] = value;
-          for (const d of def.derived) { // e.g. the city's risk zone, from a table of the rules
-            const derived = d.compute(value, config);
-            if (derived == null) continue;
-            setPath(c.input, d.id, derived);
-            applied[d.id] = derived;
-          }
-        };
-        // "I meant SUV": an earlier answer the customer explicitly corrects (never a silent overwrite)
-        const corrected = [];
-        for (const [path, raw] of Object.entries(corrections || {})) {
-          const def = questions.find((x) => x.path === path);
-          if (!def || path === q.path || getPath(c.input, path) == null) continue; // only answers already given
-          const check = validateValue(def, raw);
-          if (!check.ok || check.value === getPath(c.input, path)) continue;
-          setWithDerived(def, check.value);
-          corrected.push(def);
-        }
-        const correctedNote = corrected.length ? (CORRECTED[lang] || CORRECTED.fr)(corrected.map((def) => answerLabel(def, getPath(c.input, def.path), lang))) : null;
+        const { corrected, note: correctedNote } = applyCorrections(c, config, corrections, questions, { pendingPath: q.path, applied, lang });
 
         for (const [path, raw] of Object.entries(fields || {})) {
           const def = questions.find((x) => x.path === path);
@@ -230,7 +258,7 @@ function makeFlow(ports) {
           if (path !== q.path && getPath(c.input, path) != null) continue; // no silent overwrites
           const check = validateValue(def, raw);
           if (!check.ok) continue; // never trust extractor output
-          setWithDerived(def, check.value);
+          setWithDerived(c, def, check.value, config, applied);
         }
         const inputEvent = () => newEvent({ type: EVENT.INPUT_UPDATED, actor: { kind: ACTOR.CUSTOMER, id: c.customerId || 'customer' },
           payload: { fields: applied, ...(corrected.length ? { corrected: corrected.map((def) => def.path) } : {}) } });
@@ -281,6 +309,12 @@ function makeFlow(ports) {
         c.documents = c.documents || {};
 
         if (!attachments.length) {
+          const fix = await correctionAfterQuestions(c, message, lang, config);
+          if (fix) { // corrected, still waiting for the documents
+            events.push(fix.event);
+            replies.push(fix.note, DOC.request(lang, labels(missingTypes(c, config))));
+            return finish(c, replies, events);
+          }
           const d = await detour({ c, message, lang, config, stage: 'documents', pendingQuestion: DOC.request(lang, labels(missingTypes(c, config))) });
           if (d && d.handoff) return handoff(c, 'customer_requested_human', lang, replies, events);
           if (d) { events.push(d.event); replies.push(...d.replies); }
@@ -325,7 +359,10 @@ function makeFlow(ports) {
       }
 
       case 'quoted': {
-        const answer = parseBoolean(message);
+        // "Non, je me suis trompé, c'est un SUV" is a correction, not a refusal: with correction words, a
+        // correction is looked for first; without one ("yes, sorry for the delay"), the yes/no still counts
+        let fix = wantsCorrection(message) ? await correctionAfterQuestions(c, message, lang, config) : null;
+        const answer = fix ? undefined : parseBoolean(message);
         const customer = { kind: ACTOR.CUSTOMER, id: c.customerId || 'customer' };
         if (answer === true) {
           c.flow.stage = 'confirmed';
@@ -342,6 +379,16 @@ function makeFlow(ports) {
           events.push(newEvent({ type: EVENT.QUOTE_DECLINED_BY_CUSTOMER, actor: customer, payload: {} }));
           replies.push(t(MESSAGES.closed, lang));
         } else {
+          if (!fix && !wantsCorrection(message)) fix = await correctionAfterQuestions(c, message, lang, config); // e.g. a bare "SUV" for the AI reader
+          if (fix) { // the quote was based on the old answer: check the documents again, then price again
+            events.push(fix.event);
+            replies.push(fix.note);
+            if (documents.requiredTypes(config).length) {
+              c.documentFlags = documents.crossCheck(c.input, c.documents || {}, config, now);
+              events.push(newEvent({ type: EVENT.DOCUMENT_EXTRACTED, actor: SYSTEM, payload: { crossCheck: true, flagCodes: c.documentFlags.map((f) => f.code), documentConfidence: c.documentConfidence } }));
+            }
+            return runEngine(ports, c, config, lang, replies, events);
+          }
           const d = await detour({ c, message, lang, config, stage: 'quoted', pendingQuestion: t(MESSAGES.quotedReprompt, lang) });
           if (d && d.handoff) return handoff(c, 'customer_requested_human', lang, replies, events);
           if (d) { events.push(d.event); replies.push(...d.replies); }
