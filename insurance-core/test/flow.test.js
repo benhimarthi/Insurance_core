@@ -181,3 +181,56 @@ test('the AI reader can correct any field (here the city): derived fields follow
   assert.ok(replies.includes('C’est corrigé : Casablanca.'));
   assert.match(replies[replies.length - 1], /formule/, 'the pending question (cover) comes back');
 });
+
+const ALL_ANSWERS = [...UP_TO_CATEGORY, '120 000 dh', '4', 'personnel', 'Rabat', 'tous risques'];
+
+test('a correction while the documents are awaited: applied, confirmed, the documents asked again, then priced with it', async () => {
+  const { caseDoc, replies } = await converse([...ALL_ANSWERS, 'I misken i wanted to say on the car SUV', doc('demo_id_ok', 'demo_registration_ok')]);
+  const at = replies.indexOf('C’est corrigé : SUV / 4x4.');
+  assert.ok(at > 0);
+  assert.match(replies[at + 1], /Carte nationale d’identité/, 'the documents are asked again');
+  assert.strictEqual(caseDoc.input.vehicle.category, 'suv');
+  assert.ok(caseDoc.engineResult.premium.breakdown.some((s) => s.id === 'M_SUV'));
+});
+
+test('a correction after the quote: priced again, and the new quote is what the customer accepts', async () => {
+  const docs = doc('demo_id_ok', 'demo_registration_ok');
+  const before = await converse([...ALL_ANSWERS, docs]);
+  const after = await converse([...ALL_ANSWERS, docs, 'je me suis trompé, c’est un SUV']);
+  assert.strictEqual(after.caseDoc.input.vehicle.category, 'suv');
+  assert.ok(after.replies.includes('C’est corrigé : SUV / 4x4.'));
+  const oldTotal = before.caseDoc.engineResult.premium.total;
+  const newTotal = after.caseDoc.engineResult.premium.total;
+  assert.notStrictEqual(newTotal, oldTotal, 'a new price');
+  assert.match(after.replies[after.replies.length - 1], new RegExp(`${newTotal}`), 'the new quote is shown');
+  assert.strictEqual(after.caseDoc.flow.stage, 'quoted', 'and asked again: continue?');
+  const accepted = await converse([...ALL_ANSWERS, docs, 'je me suis trompé, c’est un SUV', 'oui']);
+  assert.strictEqual(accepted.caseDoc.flow.stage, 'confirmed');
+  assert.strictEqual(accepted.events.filter((e) => e.type === 'engine_evaluated').length, 2, 'priced twice, both on record');
+});
+
+test('a correction after the quote that the documents contradict goes to an underwriter', async () => {
+  // the ID card says 38: "en fait j'ai 52 ans" no longer matches, so no automatic price
+  const callModel = async (prompt) => (prompt.includes('52 ans') ? '{"_corrections": {"driver.age": 52}}' : '{}');
+  const extractor = createLlmExtractor({ callModel, logger: { error() {} } });
+  const { caseDoc, replies } = await converse([...ALL_ANSWERS, doc('demo_id_ok', 'demo_registration_ok'), 'en fait j’ai 52 ans'], { extractor });
+  assert.strictEqual(caseDoc.input.driver.age, 52);
+  assert.ok(replies.includes('C’est corrigé : 52.'));
+  assert.strictEqual(caseDoc.status, CASE_STATUS.PENDING_REVIEW);
+  assert.ok(caseDoc.documentFlags.some((f) => f.code === 'AGE_MISMATCH'));
+  assert.match(replies[replies.length - 1], /souscripteur va le valider/, 'no price: a person decides');
+});
+
+test('at the quote, "non, je me suis trompé…" is a correction, not a refusal; a plain "non" still declines', async () => {
+  const docs = doc('demo_id_ok', 'demo_registration_ok');
+  const fix = await converse([...ALL_ANSWERS, docs, 'Non, je me suis trompé, c’est un SUV']);
+  assert.strictEqual(fix.caseDoc.input.vehicle.category, 'suv');
+  assert.strictEqual(fix.caseDoc.flow.stage, 'quoted', 'priced again, not closed');
+  const no = await converse([...ALL_ANSWERS, docs, 'non']);
+  assert.strictEqual(no.caseDoc.flow.stage, 'closed');
+});
+
+test('at the quote, correction words without a correction keep the yes', async () => {
+  const yes = await converse([...ALL_ANSWERS, doc('demo_id_ok', 'demo_registration_ok'), 'oui, pardon pour le retard']);
+  assert.strictEqual(yes.caseDoc.flow.stage, 'confirmed');
+});
