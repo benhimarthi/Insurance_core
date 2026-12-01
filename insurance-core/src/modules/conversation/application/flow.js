@@ -2,7 +2,7 @@
 
 const { CASE_STATUS, ACTOR, EVENT, newEvent, caseStatusFromEngine, finalPremium } = require('../../../shared/cases');
 const { questionsFor, getPath, setPath, validateValue, formatQuestion } = require('../domain/questions');
-const { MESSAGES, DOC, PAY, t, quoteMessage } = require('../domain/messages');
+const { MESSAGES, DOC, PAY, CORRECTED, t, quoteMessage } = require('../domain/messages');
 const { detectLanguage, parseBoolean, wantsHuman } = require('../domain/nlu');
 const { MAX_DETOURS, sanitizeAnswer, insurerKnowledge } = require('../domain/detour');
 const { offeredProducts, pickProduct, productQuestion } = require('../domain/products');
@@ -31,6 +31,13 @@ const SYSTEM = { kind: ACTOR.SYSTEM, id: 'conversation-flow' };
 const DETOUR_STAGES = ['asking', 'documents', 'quoted']; // the steps where the assistant reads the customer's intent
 
 /** The next unanswered question of the product (the config's definition, or its line's template). */
+/** An answer as the customer reads it: the choice's label, oui/non, or the value itself. */
+function answerLabel(def, value, lang) {
+  if (def.type === 'enum') { const ch = def.choices.find((x) => x.value === value); return ch ? ch.labels[lang] || ch.labels.fr : String(value); }
+  if (def.type === 'boolean') return ({ fr: value ? 'oui' : 'non', en: value ? 'yes' : 'no', darija: value ? 'إيه' : 'لا' })[lang] || String(value);
+  return String(value);
+}
+
 const nextQuestion = (input, config) => questionsFor(config).find((q) => getPath(input, q.path) == null);
 
 function finish(c, replies, events) {
@@ -192,23 +199,48 @@ function makeFlow(ports) {
         const questions = questionsFor(config);
         const q = questions.find((x) => x.path === c.flow.pending) || nextQuestion(c.input, config); // the definition may have changed
         if (!q) return afterQuestions(ports, c, config, lang, replies, events);
-        const { fields } = await extractor.extract({ message, language: lang, question: q, questions });
+        const { fields, corrections } = await extractor.extract({ message, language: lang, question: q, questions, answers: c.input });
 
         const applied = {};
+        const setWithDerived = (def, value) => {
+          setPath(c.input, def.path, value);
+          applied[def.path] = value;
+          for (const d of def.derived) { // e.g. the city's risk zone, from a table of the rules
+            const derived = d.compute(value, config);
+            if (derived == null) continue;
+            setPath(c.input, d.id, derived);
+            applied[d.id] = derived;
+          }
+        };
+        // "I meant SUV": an earlier answer the customer explicitly corrects (never a silent overwrite)
+        const corrected = [];
+        for (const [path, raw] of Object.entries(corrections || {})) {
+          const def = questions.find((x) => x.path === path);
+          if (!def || path === q.path || getPath(c.input, path) == null) continue; // only answers already given
+          const check = validateValue(def, raw);
+          if (!check.ok || check.value === getPath(c.input, path)) continue;
+          setWithDerived(def, check.value);
+          corrected.push(def);
+        }
+        const correctedNote = corrected.length ? (CORRECTED[lang] || CORRECTED.fr)(corrected.map((def) => answerLabel(def, getPath(c.input, def.path), lang))) : null;
+
         for (const [path, raw] of Object.entries(fields || {})) {
           const def = questions.find((x) => x.path === path);
           if (!def) continue; // ignore unknown fields
           if (path !== q.path && getPath(c.input, path) != null) continue; // no silent overwrites
           const check = validateValue(def, raw);
           if (!check.ok) continue; // never trust extractor output
-          setPath(c.input, path, check.value);
-          applied[path] = check.value;
-          for (const d of def.derived) { // e.g. the city's risk zone, from a table of the rules
-            const derived = d.compute(check.value, config);
-            if (derived == null) continue;
-            setPath(c.input, d.id, derived);
-            applied[d.id] = derived;
-          }
+          setWithDerived(def, check.value);
+        }
+        const inputEvent = () => newEvent({ type: EVENT.INPUT_UPDATED, actor: { kind: ACTOR.CUSTOMER, id: c.customerId || 'customer' },
+          payload: { fields: applied, ...(corrected.length ? { corrected: corrected.map((def) => def.path) } : {}) } });
+
+        if (getPath(c.input, q.path) == null && correctedNote) { // corrected, the pending question still open: ask it again
+          events.push(inputEvent());
+          c.flow.retries = 0;
+          c.flow.detours = 0;
+          replies.push(correctedNote, formatQuestion(q, lang));
+          return finish(c, replies, events);
         }
 
         if (getPath(c.input, q.path) == null) {
@@ -227,9 +259,10 @@ function makeFlow(ports) {
           return finish(c, replies, events);
         }
 
-        events.push(newEvent({ type: EVENT.INPUT_UPDATED, actor: { kind: ACTOR.CUSTOMER, id: c.customerId || 'customer' }, payload: { fields: applied } }));
+        events.push(inputEvent());
         c.flow.retries = 0;
         c.flow.detours = 0;
+        if (correctedNote) replies.push(correctedNote);
 
         const nq = nextQuestion(c.input, config);
         if (nq) {

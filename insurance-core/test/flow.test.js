@@ -140,3 +140,44 @@ test('the questions come from the rules: an insurer can reword, reorder, add cho
   const school = await converse(['Bonjour', 'Rabat', '30', '10', '0', 'non', 'citadine', '90000', '3', 'auto-école'], { cfg });
   assert.strictEqual(school.caseDoc.input.vehicle.usage, 'driving_school');
 });
+
+// ---------- corrections: "I meant SUV" ----------
+
+const UP_TO_CATEGORY = ['Bonjour, je veux une assurance auto', '38 ans', '15', 'aucun', 'non', 'Berline'];
+const AFTER_VALUE = ['4', 'personnel', 'Rabat', 'tous risques', doc('demo_id_ok', 'demo_registration_ok')];
+
+test('a customer corrects an earlier answer: it is updated, confirmed, and the pending question comes back', async () => {
+  const { caseDoc, replies, events } = await converse([...UP_TO_CATEGORY, 'I misken i wanted to say on the car SUV', '120 000 dh', ...AFTER_VALUE]);
+  const at = replies.indexOf('C’est corrigé : SUV / 4x4.');
+  assert.ok(at > 0, `a confirmation, got: ${replies.slice(-12).join(' | ')}`);
+  assert.match(replies[at + 1], /valeur approximative du véhicule/, 'then the question that was pending');
+  assert.ok(!replies.includes('Désolé, je n’ai pas compris votre réponse.'), 'never "not understood"');
+  assert.strictEqual(caseDoc.input.vehicle.category, 'suv');
+  assert.ok(caseDoc.engineResult.premium.breakdown.some((s) => s.id === 'M_SUV'), 'priced as an SUV');
+  assert.ok(events.some((e) => e.type === 'input_updated' && (e.payload.corrected || []).includes('vehicle.category')), 'the correction is in the audit trail');
+});
+
+test('a correction and the pending answer in one message; no correction words, no overwrite', async () => {
+  const both = await converse([...UP_TO_CATEGORY, 'je me suis trompé, c’est un SUV et il vaut 120000']);
+  assert.strictEqual(both.caseDoc.input.vehicle.category, 'suv');
+  assert.strictEqual(both.caseDoc.input.vehicle.value, 120000);
+  assert.ok(both.replies.includes('C’est corrigé : SUV / 4x4.'));
+  assert.match(both.replies[both.replies.length - 1], /âge a le véhicule/, 'and the next question');
+
+  const plain = await converse([...UP_TO_CATEGORY, 'SUV']);
+  assert.strictEqual(plain.caseDoc.input.vehicle.category, 'sedan', 'a bare choice of another question is not a correction');
+  assert.ok(plain.replies.includes('Désolé, je n’ai pas compris votre réponse.'));
+});
+
+test('the AI reader can correct any field (here the city): derived fields follow', async () => {
+  const callModel = async (prompt) => (prompt.includes('Casablanca')
+    ? '{"_corrections": {"location.city": "Casablanca"}}'
+    : '{}'); // everything else: the rule-based reader answers
+  const extractor = createLlmExtractor({ callModel, logger: { error() {} } });
+  const answers = ['Bonjour, je veux une assurance auto', '38 ans', '15', 'aucun', 'non', '1', '120 000 dh', '4', 'personnel', 'Rabat'];
+  const { caseDoc, replies } = await converse([...answers, 'en fait j’habite à Casablanca'], { extractor });
+  assert.strictEqual(caseDoc.input.location.city, 'Casablanca');
+  assert.strictEqual(caseDoc.input.location.riskZone, 'high', 'the risk zone follows the city');
+  assert.ok(replies.includes('C’est corrigé : Casablanca.'));
+  assert.match(replies[replies.length - 1], /formule/, 'the pending question (cover) comes back');
+});

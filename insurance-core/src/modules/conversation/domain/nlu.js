@@ -72,9 +72,39 @@ function parseChoice(choices, message) {
   return undefined;
 }
 
+// "I meant", "je me suis trompé", "غلطت": the customer goes back on an earlier answer (typos included: "misken")
+const CORRECTION_CUES = [
+  'je me suis trompe', 'je me suis trompee', 'trompe', 'erreur', 'je voulais dire', 'en fait', 'plutot', 'pardon', 'je corrige', 'correction', 'rectif',
+  'i meant', 'i mean', 'meant to say', 'wanted to say', 'mistake', 'mistaken', 'misken', 'my bad', 'actually', 'sorry', 'wrong', 'correct that', 'change',
+  'ghlatt', 'ghaltt', 'bghit ngoul', 'غلطت', 'بغيت نقول', 'صحح', 'سمح ليا',
+];
+const wantsCorrection = (message) => {
+  const text = ` ${normalizeText(message).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  return CORRECTION_CUES.some((c) => text.includes(` ${normalizeText(c)} `));
+};
+
+/**
+ * Rule-based reading of a correction: the message says it corrects something and names a choice of a
+ * question already answered with another value ("I meant SUV" after "Berline"). Only choices: a bare
+ * number could belong to any question, so numbers are left to the AI reader. Returns { path: value } or {}.
+ */
+function parseCorrection(message, questions, answers, pendingPath) {
+  if (!wantsCorrection(message)) return {};
+  const found = [];
+  for (const q of questions) {
+    if (q.type !== 'enum' || q.path === pendingPath) continue;
+    const current = String(q.path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), answers);
+    if (current == null) continue;
+    const text = normalizeText(message);
+    const hits = q.choices.filter((c) => c.value !== current && c.keywords.some((k) => text.includes(normalizeText(k))));
+    if (hits.length === 1) found.push([q.path, hits[0].value]);
+  }
+  return found.length === 1 ? { [found[0][0]]: found[0][1] } : {}; // two questions could match: leave it to the customer
+}
+
 const HUMAN_WORDS = ['conseiller', 'conseillere', 'humain', 'agent', 'human', 'advisor', 'person', 'مستشار', 'موظف'];
 function wantsHuman(message) {
   return hasAny(tokenize(message), HUMAN_WORDS);
 }
 
-module.exports = { normalizeText, tokenize, detectLanguage, parseBoolean, parseNumber, parseChoice, wantsHuman };
+module.exports = { normalizeText, tokenize, detectLanguage, parseBoolean, parseNumber, parseChoice, wantsHuman, wantsCorrection, parseCorrection };

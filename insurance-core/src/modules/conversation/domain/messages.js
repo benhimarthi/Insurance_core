@@ -74,6 +74,13 @@ const MESSAGES = {
   ),
 };
 
+/** "I meant SUV": the corrected answers, as the customer reads them (the choice's label, oui/non, the value). */
+const CORRECTED = {
+  fr: (items) => `C’est corrigé : ${items.join(', ')}.`,
+  en: (items) => `Corrected: ${items.join(', ')}.`,
+  darija: (items) => `تصحح: ${items.join('، ')}.`,
+};
+
 const QUOTE = {
   fr: (total, cur) => `Bonne nouvelle ! Votre prime estimée est de ${total} ${cur}. Souhaitez-vous continuer ? (oui/non)`,
   en: (total, cur) => `Good news! Your estimated premium is ${total} ${cur}. Would you like to continue? (yes/no)`,
@@ -166,4 +173,4 @@ const PAY = {
 const t = (msg, lang) => msg[lang] || msg.fr;
 const quoteMessage = (lang, total, currency) => (QUOTE[lang] || QUOTE.fr)(total, currency);
 
-module.exports = { MESSAGES, DOC, PAY, t, quoteMessage };
+module.exports = { MESSAGES, DOC, PAY, t, quoteMessage, CORRECTED };
