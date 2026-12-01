@@ -284,3 +284,11 @@ test('car policy: plate and make/model come from the carte grise, as before', ()
   assert.deepStrictEqual(draft.subject.items.map((i) => [i.key, i.value, i.public]), [['plate', '1-A-1', true], ['makeModel', 'Dacia Sandero', false]]);
   assert.strictEqual(draft.vehicle.plate, '1-A-1');
 });
+
+test('the payment link states the amount once, with its currency, in French and in English', async () => {
+  const fr = (await autoQuoted(setup())).replies;
+  assert.match(fr[fr.length - 1], /réglez 3 696,00 MAD via ce lien/);
+  const en = (await autoQuoted(setup(), ['Hello, I need car insurance', '38', '15', '0', 'no', 'compact', '120000', '4', 'private', 'Rabat', 'comprehensive'], 'yes')).replies;
+  assert.match(en[en.length - 1], /please pay 3,696\.00 MAD using/);
+  assert.ok(!/MAD [\d,.]+ MAD/.test(en[en.length - 1]), 'never "MAD 3,696.00 MAD"');
+});

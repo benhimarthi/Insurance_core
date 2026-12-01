@@ -119,6 +119,12 @@ questions, documents, then a quote or a referral to an underwriter. Real insurer
 adds a "Demo documents" button (sample ID and registration, no real files needed).
 Without the payment module, an accepted quote ends with "we are preparing your contract": the insurer follows up.
 
+A customer can correct an earlier answer at any question ("I meant SUV", "je me suis trompé, c'est un SUV",
+"en fait j'habite à Casablanca"): Gemini reports it as a correction (the rule-based reader catches correction words
+with a choice of a question already answered). The answer is updated with its derived fields (the city's risk zone),
+confirmed ("C'est corrigé : SUV / 4x4."), recorded in the case's history, and the pending question comes back. An
+answer is never overwritten without an explicit correction.
+
 When a message is not an answer, the assistant (Gemini) steps in before the flow asks its step again:
 - **a question** about the insurance (coverages, documents, process): answered from the insurer's own information
   only (`insurerKnowledge` in `domain/detour.js`: name, coverages and guarantees, documents, duration, process; never
